@@ -61,6 +61,7 @@ class NuxDeviceControl extends ChangeNotifier {
   late NuxDevice _device;
 
   StreamSubscription<List<int>>? rxSubscription;
+  String? _connectedAmpBleId;
   Timer? batteryTimer;
 
   String _presetName = "";
@@ -113,6 +114,7 @@ class NuxDeviceControl extends ChangeNotifier {
   bool get isConnected => _midiHandler.connectedDevice != null;
 
   final List<NuxDevice> _deviceInstances = <NuxDevice>[];
+  final Map<String, String> _bleAddressToProfile = <String, String>{};
   List<NuxDevice> get deviceList => _deviceInstances;
 
   List<String> deviceBLEName() {
@@ -142,6 +144,10 @@ class NuxDeviceControl extends ChangeNotifier {
     _clearAllDevicesStack();
     clearPresetData();
     _device = _deviceInstances[index];
+    if (isConnected && _midiHandler.connectedDevice != null) {
+      _bleAddressToProfile[_midiHandler.connectedDevice!.id] =
+          _device.productStringId;
+    }
     updateDiagnosticsData();
     SharedPrefs().setValue(SettingsKeys.device, _device.productStringId);
     SharedPrefs().setValue(SettingsKeys.deviceVersion, _device.productVersion);
@@ -164,7 +170,17 @@ class NuxDeviceControl extends ChangeNotifier {
     SharedPrefs().setValue(SettingsKeys.deviceVersion, ver);
   }
 
-  NuxDevice deviceFromBLEId(String id) {
+  NuxDevice deviceFromBLEId(String id, {String? bleAddress}) {
+    if (id.toUpperCase().contains("MIGHTY NAM")) {
+      final namDev = getDeviceFromId("mighty_nam_pro");
+      if (namDev != null) return namDev;
+    }
+    if (bleAddress != null && _bleAddressToProfile.containsKey(bleAddress)) {
+      final remembered = getDeviceFromId(_bleAddressToProfile[bleAddress]!);
+      if (remembered != null && remembered.productBLENames.containsPartial(id)) {
+        return remembered;
+      }
+    }
     if (_device.productBLENames.containsPartial(id)) {
       return _device;
     }
@@ -287,10 +303,18 @@ class NuxDeviceControl extends ChangeNotifier {
         }
         break;
       case MidiSetupStatus.deviceConnected:
-        _clearDeviceStack();
         if (isConnected) {
-          debugPrint("${_midiHandler.connectedDevice!.name} connected");
-          _device = deviceFromBLEId(_midiHandler.connectedDevice!.name);
+          final bleDev = _midiHandler.connectedDevice!;
+          if (_connectedAmpBleId == bleDev.id && rxSubscription != null) {
+            debugPrint(
+                "BLE: Ignoring duplicate deviceConnected event for ${bleDev.name}");
+            break;
+          }
+          _connectedAmpBleId = bleDev.id;
+          _clearDeviceStack();
+          debugPrint("${bleDev.name} connected");
+          _device = deviceFromBLEId(bleDev.name, bleAddress: bleDev.id);
+          _bleAddressToProfile[bleDev.id] = _device.productStringId;
           updateDiagnosticsData(connected: true);
           SharedPrefs().setValue(SettingsKeys.device, _device.productStringId);
           notifyListeners();
@@ -309,6 +333,10 @@ class NuxDeviceControl extends ChangeNotifier {
   }
 
   void _onConnect() {
+    batteryTimer?.cancel();
+    batteryTimer = null;
+    rxSubscription?.cancel();
+    rxSubscription = null;
     clearPresetData();
     device.onConnect();
     _connectStatus.add(DeviceConnectionState.connectionBegin);
@@ -317,8 +345,11 @@ class NuxDeviceControl extends ChangeNotifier {
   }
 
   void _onDisconnect() {
+    _connectedAmpBleId = null;
     batteryTimer?.cancel();
+    batteryTimer = null;
     rxSubscription?.cancel();
+    rxSubscription = null;
     clearPresetData();
     device.onDisconnect();
     debugPrint("Device disconnected");
@@ -474,25 +505,26 @@ class NuxDeviceControl extends ChangeNotifier {
       device.presets[device.selectedChannel].sendVolume();
     }
 
-    bool sentCustomSysEx = false;
+    final currentPreset = device.getPreset(device.selectedChannel);
     for (var i = 0; i < device.processorList.length; i++) {
-      var preset = device.getPreset(device.selectedChannel);
-      var slotEffects = preset.getEffectsForSlot(i);
+      var slotEffects = currentPreset.getEffectsForSlot(i);
       if (slotEffects.isEmpty) continue;
-      int selectedIdx =
-          preset.getSelectedEffectForSlot(i).clamp(0, slotEffects.length - 1);
+      int selectedIdx = currentPreset
+          .getSelectedEffectForSlot(i)
+          .clamp(0, slotEffects.length - 1);
       var effect = slotEffects[selectedIdx];
       bool isCustomSysEx = effect.parameters.isNotEmpty &&
           effect.parameters.any((p) => p.midiCC < 0);
 
-      if (isCustomSysEx) {
-        if (!sentCustomSysEx) {
-          sendFullEffectSettings(i, forceAllSlots);
-          sentCustomSysEx = true;
-        }
-      } else {
+      if (!isCustomSysEx) {
         sendFullEffectSettings(i, forceAllSlots);
       }
+    }
+
+    if (device.communication is NamProCommunication &&
+        currentPreset is NamProPreset) {
+      (device.communication as NamProCommunication)
+          .sendNfPayload(currentPreset.generateNfPayload());
     }
 
     if (device.reorderableFXChain) {
@@ -539,7 +571,11 @@ class NuxDeviceControl extends ChangeNotifier {
         await Future.delayed(const Duration(milliseconds: 200));
       }
     }
+    if (device.communication is NamProCommunication) {
+      await (device.communication as NamProCommunication).ensureCrcReady();
+    }
     device.communication.saveCurrentPreset(device.selectedChannel);
+    PresetPreloader.instance.invalidateSlot(device.selectedChannel);
     if (device.fakeMasterVolume) {
       _masterVolume = vol;
     }
@@ -558,6 +594,9 @@ class NuxDeviceControl extends ChangeNotifier {
 
   void clearDataQueue() {
     _midiHandler.clearDataQueue();
+    if (device.communication is NamProCommunication) {
+      (device.communication as NamProCommunication).onDataQueueCleared();
+    }
   }
 
   void sendBLEData(List<int> data) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_midi_command/flutter_midi_command.dart';
 import 'package:device_info_plus/device_info_plus.dart';
@@ -14,6 +16,7 @@ class UsbMidiManager {
   final Function() onMidiDeviceFound;
 
   final List<UsbMidiController> _controllers = [];
+  Timer? _rescanTimer;
 
   bool usbMidiSupported = false;
 
@@ -48,15 +51,7 @@ class UsbMidiManager {
     return _controllers;
   }
 
-  // connectToDevice(MidiDevice device) {
-  //   MidiCommand().connectToDevice(device);
-  // }
-
   _onMidiSetupChanged(String data) {
-    //deviceFound - when plugged in - might be used for scanning
-    //deviceLost - for disconnect
-    //deviceOpened - for connect
-    //onDeviceStatusChanged - for connect probably
     var ctls = MidiControllerManager().controllers;
 
     if (data == "deviceLost") {
@@ -64,17 +59,23 @@ class UsbMidiManager {
         if (ctl is UsbMidiController) ctl.checkForDisconnection();
       }
     } else if (data == "deviceFound") {
-      onMidiDeviceFound();
-    } else if (data == "deviceOpened") {}
+      _rescanTimer?.cancel();
+      _rescanTimer = Timer(const Duration(milliseconds: 250), () {
+        onMidiDeviceFound();
+      });
+    } else if (data == "deviceOpened") {
+      for (var ctl in ctls) {
+        if (ctl is UsbMidiController) ctl.refreshConnectionState();
+      }
+    }
     debugPrint("OnMidiSetupChanged: $data");
   }
 
   _onDataReceive(MidiPacket event) {
-    //find which device this belongs to
     var ctls = MidiControllerManager().controllers;
     for (var ctl in ctls) {
-      if (ctl.id == event.device.id) {
-        (ctl as UsbMidiController).onDataReceivedLoopback(event.data);
+      if (ctl is UsbMidiController && ctl.id == event.device.id) {
+        ctl.onDataReceivedLoopback(event.data);
       }
     }
   }

@@ -10,6 +10,7 @@ import '../effects/plug_pro/Cabinet.dart';
 import '../features/drumsTone.dart';
 import '../features/tuner.dart';
 import '../presets/PlugProPreset.dart';
+import '../presets/NamProPreset.dart';
 
 import '../../../platform/simpleSharedPrefs.dart';
 import '../NuxConstants.dart';
@@ -39,6 +40,11 @@ class PlugProCommunication extends DeviceCommunication {
   //however, it must be ignored in this case, but not in other cases.
   //This DateTime is used for that
   DateTime _lastEffectReorder = DateTime.now();
+
+  @protected
+  void markEffectReorderSent() {
+    _lastEffectReorder = DateTime.now();
+  }
 
   @override
   NuxPlugProConfiguration get config => super.config as NuxPlugProConfiguration;
@@ -511,14 +517,18 @@ class PlugProCommunication extends DeviceCommunication {
     List<List<int>> presetData = _splitPresetData(data);
 
     for (List<int> data in presetData) {
+      if (data.isEmpty) continue;
       if (data[data.length - 1] == MidiMessageValues.sysExEnd) {
+        if (data.length < 2) continue;
         data = data.sublist(0, data.length - 2);
       }
+      if (data.length < 5) continue;
 
       var total = (data[3] & 0xf0) >> 4;
       var current = data[3] & 0x0f;
 
-      debugPrint('preset \${data[2] + 1}, piece ${current + 1} of$total');
+      debugPrint('preset ${data[2] + 1}, piece ${current + 1} of $total');
+      if (data[2] < 0 || data[2] >= device.channelsCount) continue;
 
       var preset = device.getPreset(data[2]);
       if (current == 0) preset.resetNuxData();
@@ -527,15 +537,18 @@ class PlugProCommunication extends DeviceCommunication {
 
       if (preset.payloadPiecesReady()) {
         preset.setupPresetFromNuxData();
-        if (!device.nuxPresetsReceived) {
+        if (!device.nuxPresetsReceived &&
+            currentConnectionStep == 0 &&
+            data[2] == readyPresetsCount) {
           readyPresetsCount++;
 
-          if (readyPresetsCount == device.channelsCount) {
+          if (readyPresetsCount >= device.channelsCount) {
             device.onPresetsReady();
             debugPrint("Presets connection step ready");
             connectionStepReady();
           } else {
-            device.deviceControl.sendBLEData(requestPresetByIndex(data[2] + 1));
+            device.deviceControl
+                .sendBLEData(requestPresetByIndex(readyPresetsCount));
           }
         }
       }
@@ -543,6 +556,12 @@ class PlugProCommunication extends DeviceCommunication {
   }
 
   void _handleIRName(List<int> data) {
+    if (currentConnectionStep != 2 || readyIRsCount >= customIRsCount) {
+      return;
+    }
+    if (data.length >= 2 && data[1] != customIRStart + readyIRsCount) {
+      return;
+    }
     if (data.length > 8) {
       int index = data[1];
       bool hasIR = data[data.length - 3] != 0;
@@ -570,7 +589,7 @@ class PlugProCommunication extends DeviceCommunication {
         }
         var decoder = const AsciiDecoder();
         String name = decoder.convert(decodedName);
-        debugPrint("IR \$index, active: $hasIR, name:$name");
+        debugPrint("IR $index, active: $hasIR, name:$name");
 
         for (var preset in device.presets) {
           if (preset.cabinetList == null) continue;
@@ -586,7 +605,7 @@ class PlugProCommunication extends DeviceCommunication {
     }
     readyIRsCount++;
 
-    if (readyIRsCount == customIRsCount) {
+    if (readyIRsCount >= customIRsCount) {
       debugPrint("IR names connection step ready");
       connectionStepReady();
     } else {
@@ -601,23 +620,33 @@ class PlugProCommunication extends DeviceCommunication {
       return true;
     }
 
-    if (data[0] == SyxDir.kSYXDIR_REQ) {
+    if (data.length >= 2 && data[0] == SyxDir.kSYXDIR_REQ) {
       var len = data[1];
+      if (data.length < 2 + len) return false;
       var preset = device.getPreset(device.selectedChannel);
 
-      List<NuxFXID> order = (preset as PlugProPreset).processorAtSlot;
-      order.clear();
-      data.sublist(2, 2 + len).forEach((element) {
-        order.add(NuxFXID.fromInt(element));
-      });
-      device.deviceControl.forceNotifyListeners();
-      return true;
+      if (preset is PlugProPreset) {
+        final List<NuxFXID> stockOrder = <NuxFXID>[];
+        for (final int element in data.sublist(2, 2 + len)) {
+          stockOrder.add(NuxFXID.fromInt(element));
+        }
+        if (preset is NamProPreset) {
+          preset.applyStockOrder(stockOrder);
+        } else {
+          preset.processorAtSlot
+            ..clear()
+            ..addAll(stockOrder);
+        }
+        device.deviceControl.forceNotifyListeners();
+        return true;
+      }
     }
     return false;
   }
 
   bool _handleFirmwareData(List<int> data) {
-    if (data[2] == MidiMessageValues.sysExStart &&
+    if (data.length >= 14 &&
+        data[2] == MidiMessageValues.sysExStart &&
         data[3] == 67 &&
         data[5] == SysexPrivacy.kSYSEX_PUBLICREPLY.toInt()) {
       device.setFirmwareVersion(0);
@@ -703,7 +732,7 @@ class PlugProCommunication extends DeviceCommunication {
   }
 
   void _handleLooperSysEx(List<int> data) {
-    if (data[0] != 2) return;
+    if (data.length < 4 || data[0] != 2) return;
     config.looperData.loopLevel = data[1].toDouble();
     _handleLooperState(data[2]);
     config.looperData.loopRecordMode = data[3];
@@ -726,7 +755,7 @@ class PlugProCommunication extends DeviceCommunication {
   }
 
   void _handleTunerSysEx(List<int> data) {
-    if (data[0] != 2) return;
+    if (data.length < 5 || data[0] != 2) return;
     config.tunerData.mode = TunerMode.getByMode(data[2]) ?? TunerMode.chromatic;
     config.tunerData.referencePitch = data[3];
     config.tunerData.muted = data[4] == 1;
@@ -734,6 +763,7 @@ class PlugProCommunication extends DeviceCommunication {
   }
 
   void _handleSystemSettings(List<int> data) {
+    if (data.length < 22) return;
     config.micMute = data[1] > 0;
     config.routingMode = data[18];
     config.recLevel = data[16];
@@ -746,7 +776,7 @@ class PlugProCommunication extends DeviceCommunication {
   }
 
   void _handleDrumData(List<int> data) {
-    if (data[0] == SyxDir.kSYXDIR_REQ && data.length >= 8) {
+    if (data.length >= 9 && data[0] == SyxDir.kSYXDIR_REQ) {
       config.drumsEnabled = data[1] != 0;
       config.selectedDrumStyle = data[2];
       config.drumsVolume = data[3].toDouble();
@@ -765,21 +795,26 @@ class PlugProCommunication extends DeviceCommunication {
   }
 
   void _handleMicSettings(List<int> data) {
-    if (data[0] == SyxDir.kSYXDIR_REQ) {
+    if (data.length >= 6 && data[0] == SyxDir.kSYXDIR_REQ) {
       config.bluetoothGroup = data[2];
       config.micNoiseGate = data[3] > 0;
       config.micNGSensitivity = data[4];
       config.micNGDecay = data[5];
 
-      if (config is NuxMightySpaceConfiguration) {
+      if (config is NuxMightySpaceConfiguration && data.length >= 7) {
         (config as NuxMightySpaceConfiguration).speakerEQGroup = data[6];
       }
 
-      // CRITICAL MIGHTY-NAM FIX: The custom firmware appends the active model's 
+      // CRITICAL MIGHTY-NAM FIX: The custom firmware appends the active model's
       // 32-bit CRC (as 5 MIDI bytes) to the end of the CURSTATE diagnostic payload.
       if (this is NamProCommunication && data.length >= 12) {
-        (this as NamProCommunication).activeModelCrc = data.sublist(7, 12);
-        debugPrint("NamProComm: Harvested Active Model CRC from Diagnostic Heartbeat: \${data.sublist(7, 12)}");
+        final harvestedCrc = data.sublist(7, 12);
+        (this as NamProCommunication).setHarvestedModelCrc(harvestedCrc);
+        debugPrint(
+            "NamProComm: Harvested Active Model CRC from Diagnostic Heartbeat: $harvestedCrc");
+      } else if (device is NuxMightyPlugPro && data.length >= 12) {
+        debugPrint(
+            "PlugProComm: Extended CURSTATE payload (${data.length} bytes) on stock Plug Pro profile; device may be running Mighty NAM firmware.");
       }
 
       debugPrint("Mic step ready");
@@ -788,14 +823,14 @@ class PlugProCommunication extends DeviceCommunication {
   }
 
   void _handleBTEqData(List<int> data) {
-    if (data[0] == SyxDir.kSYXDIR_REQ) {
+    if (data.length >= 2 && data[0] == SyxDir.kSYXDIR_REQ) {
       _bluetoothEQReceived?.add(data.sublist(2));
       _bluetoothEQReceived?.close();
     }
   }
 
   void _handleSpeakerEqData(List<int> data) {
-    if (data[0] == SyxDir.kSYXDIR_REQ) {
+    if (data.length >= 2 && data[0] == SyxDir.kSYXDIR_REQ) {
       _speakerEQReceived?.add(data.sublist(2));
       _speakerEQReceived?.close();
       _speakerEQReceived = null;
@@ -807,6 +842,7 @@ class PlugProCommunication extends DeviceCommunication {
     if (data.length > 2) {
       switch (data[2]) {
         case MidiMessageValues.controlChange:
+          if (data.length < 5) break;
           switch (data[3]) {
             case MidiCCValuesPro.PRESETRANGE:
               _handleActiveChannelsData(data[4]);
@@ -834,24 +870,26 @@ class PlugProCommunication extends DeviceCommunication {
           if (consumed) return;
           break;
         case MidiMessageValues.sysExStart:
+          if (data.length < 6) break;
           switch (data[5]) {
             case SysexPrivacy.kSYSEX_PUBLICREPLY:
               if (_handleFirmwareData(data)) return;
               break;
             case SysexPrivacy.kSYSEX_PRIVATE:
+              if (data.length < 7) break;
               switch (data[6]) {
                 case SyxMsg.kSYX_PRESET:
-                  _handlePresetDataPiece(data.sublist(6));
+                  if (data.length > 6) _handlePresetDataPiece(data.sublist(6));
                   return;
                 case SyxMsg.kSYX_CRCNAME:
-                  _handleIRName(data.sublist(7));
+                  if (data.length > 7) _handleIRName(data.sublist(7));
                   return;
                 case SyxMsg.kSYX_SYSTEMSET:
-                  _handleSystemSettings(data.sublist(7));
+                  if (data.length > 7) _handleSystemSettings(data.sublist(7));
                   connectionStepReady();
                   return;
                 case SyxMsg.kSYX_CURPRESET:
-                  if (data[9] == 0x32) {
+                  if (data.length > 9 && data[9] == 0x32) {
                     device.setSelectedChannel(data[8],
                         notifyBT: false, notifyUI: true, sendFullPreset: false);
                     debugPrint("Current preset connection step ready");
@@ -859,28 +897,28 @@ class PlugProCommunication extends DeviceCommunication {
                   }
                   return;
                 case SyxMsg.kSYX_MODULELINK:
-                  if (_handleEffectsOrderData(data.sublist(7))) return;
+                  if (data.length > 7 && _handleEffectsOrderData(data.sublist(7))) return;
                   break;
                 case SyxMsg.kSYX_DRUM:
-                  _handleDrumData(data.sublist(7));
+                  if (data.length > 7) _handleDrumData(data.sublist(7));
                   return;
                 case SyxMsg.kSYX_CURSTATE:
-                  _handleMicSettings(data.sublist(7));
+                  if (data.length > 7) _handleMicSettings(data.sublist(7));
                   return;
                 case SyxMsg.kSYX_BTSET:
-                  _handleBTEqData(data.sublist(7));
+                  if (data.length > 7) _handleBTEqData(data.sublist(7));
                   return;
                 case SyxMsg.kSYX_SPKSET:
-                  _handleSpeakerEqData(data.sublist(7));
+                  if (data.length > 7) _handleSpeakerEqData(data.sublist(7));
                   return;
                 case SyxMsg.kSYX_TUNER_SETTINGS:
-                  _handleTunerSysEx(data.sublist(7));
+                  if (data.length > 7) _handleTunerSysEx(data.sublist(7));
                   return;
                 case SyxMsg.kSYX_LOOP:
-                  _handleLooperSysEx(data.sublist(7));
+                  if (data.length > 7) _handleLooperSysEx(data.sublist(7));
                   return;
                 case SyxMsg.kSYX_SENDCMD:
-                  if (data[7] == SyxDir.kSYXDIR_REQ) {
+                  if (data.length > 8 && data[7] == SyxDir.kSYXDIR_REQ) {
                     switch (data[8]) {
                       case SyxMsg.kSYX_MODULELINK:
                         device.deviceControl

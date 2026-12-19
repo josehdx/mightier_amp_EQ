@@ -110,11 +110,16 @@ public class FlutterMidiCommandPlugin : FlutterPlugin, ActivityAware, MethodCall
 
     override fun onDeviceRemoved(device: MidiDeviceInfo?) {
       super.onDeviceRemoved(device)
-      device?.also {
-        Log.d("FlutterMIDICommand","device removed $it")
-        connectedDevices[it.id.toString()]?.also {
-          Log.d("FlutterMIDICommand","remove removed device $it")
-          connectedDevices.remove(it.id)
+      device?.also { removedInfo ->
+        Log.d("FlutterMIDICommand", "device removed $removedInfo")
+        val removedId = removedInfo.id.toString()
+        connectedDevices.remove(removedId)?.also { conn ->
+          Log.d("FlutterMIDICommand", "close and remove device $conn")
+          try {
+            conn.close()
+          } catch (e: Exception) {
+            Log.d("FlutterMIDICommand", "error closing removed device: $e")
+          }
         }
         this@FlutterMidiCommandPlugin.setupStreamHandler.send("deviceLost")
       }
@@ -299,6 +304,11 @@ public class FlutterMidiCommandPlugin : FlutterPlugin, ActivityAware, MethodCall
         midiManager.openBluetoothDevice(bleDevices.first(), deviceOpenedListener, handler)
       }
     } else if (type == "native") {
+      if (connectedDevices.containsKey(deviceId)) {
+        Log.d("FlutterMIDICommand", "native device $deviceId already connected")
+        this@FlutterMidiCommandPlugin.setupStreamHandler.send("deviceOpened")
+        return
+      }
       val devices = midiManager.devices.filter { d -> d.id.toString() == deviceId }
       if (devices.count() == 0) {
         Log.d("FlutterMIDICommand", "not found device $devices")
@@ -527,17 +537,29 @@ public class FlutterMidiCommandPlugin : FlutterPlugin, ActivityAware, MethodCall
     }
 
     fun close() {
-      Log.d("FlutterMIDICommand", "Flush input port ${this.inputPort}")
-      this.inputPort?.flush()
-      Log.d("FlutterMIDICommand", "Close input port ${this.inputPort}")
-      this.inputPort?.close()
-      Log.d("FlutterMIDICommand", "Close output port ${this.outputPort}")
-      this.outputPort?.close()
-      Log.d("FlutterMIDICommand", "Disconnect receiver ${this.receiver}")
-      this.outputPort?.disconnect(this.receiver)
+      try {
+        Log.d("FlutterMIDICommand", "Flush input port ${this.inputPort}")
+        this.inputPort?.flush()
+      } catch (_: Exception) {}
+      try {
+        Log.d("FlutterMIDICommand", "Close input port ${this.inputPort}")
+        this.inputPort?.close()
+      } catch (_: Exception) {}
+      try {
+        Log.d("FlutterMIDICommand", "Disconnect receiver ${this.receiver}")
+        this.receiver?.let { this.outputPort?.disconnect(it) }
+      } catch (_: Exception) {}
+      try {
+        Log.d("FlutterMIDICommand", "Close output port ${this.outputPort}")
+        this.outputPort?.close()
+      } catch (_: Exception) {}
+      this.inputPort = null
+      this.outputPort = null
       this.receiver = null
-      Log.d("FlutterMIDICommand", "Close device ${this.midiDevice}")
-      this.midiDevice.close()
+      try {
+        Log.d("FlutterMIDICommand", "Close device ${this.midiDevice}")
+        this.midiDevice.close()
+      } catch (_: Exception) {}
     }
   }
 }

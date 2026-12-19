@@ -10,7 +10,6 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:mighty_plug_manager/bluetooth/ble_controllers/BLEController.dart';
-import 'package:mighty_plug_manager/bluetooth/devices/NuxConstants.dart';
 import 'package:mighty_plug_manager/utilities/list_extenstions.dart';
 
 class FBPScanResult extends BLEScanResult {
@@ -18,20 +17,24 @@ class FBPScanResult extends BLEScanResult {
   String get id => (device as FBPBleDevice).device.id.toString().toLowerCase();
 
   @override
-  String get name => (device as FBPBleDevice).device.name;
+  String get name => device.name;
 
   FBPScanResult(ScanResult sr) {
-    device = FBPBleDevice(sr.device);
+    device = FBPBleDevice(
+      sr.device,
+      fallbackName: sr.advertisementData.localName,
+    );
   }
 }
 
 class FBPBleDevice extends BLEDevice {
   final BluetoothDevice _device;
+  final String fallbackName;
   BluetoothDevice get device => _device;
-  FBPBleDevice(this._device);
+  FBPBleDevice(this._device, {this.fallbackName = ""});
 
   @override
-  String get name => _device.name;
+  String get name => _device.name.isNotEmpty ? _device.name : fallbackName;
 
   @override
   String get id => _device.id.toString().toLowerCase();
@@ -74,6 +77,7 @@ class FlutterBluePlusController extends BLEController {
   StreamSubscription? _deviceStreamSubscription;
 
   bool _connectInProgress = false;
+  final Set<String> _loggedScanDevices = <String>{};
 
   StreamSubscription<bool>? _scanningStatusSubscription;
   StreamSubscription<BluetoothState>? _bluetoothStateSubscription;
@@ -97,14 +101,24 @@ class FlutterBluePlusController extends BLEController {
 
   @override
   void startScanning() {
-    if (bleState == BleState.off) return;
-    setMidiSetupStatus(MidiSetupStatus.deviceSearching);
+    if (bleState == BleState.off || isScanning) return;
+    _loggedScanDevices.clear();
+    if (_device == null) {
+      setMidiSetupStatus(MidiSetupStatus.deviceSearching);
+    }
     flutterBlue
         .startScan(
       timeout: const Duration(seconds: 8),
     )
         .then((result) {
-      if (_device == null) setMidiSetupStatus(MidiSetupStatus.deviceIdle);
+      if (_device == null && !_connectInProgress) {
+        setMidiSetupStatus(MidiSetupStatus.deviceIdle);
+      }
+    }).catchError((e) {
+      debugPrint("BLE: startScan error: $e");
+      if (_device == null && !_connectInProgress) {
+        setMidiSetupStatus(MidiSetupStatus.deviceIdle);
+      }
     });
   }
 
@@ -117,115 +131,180 @@ class FlutterBluePlusController extends BLEController {
   @override
   Future<BLEConnection?> connectToDevice(BLEDevice device) async {
     bool ampDevice = deviceListProvider.call().containsPartial(device.name);
-    if (_connectInProgress || (ampDevice && _device != null)) {
+    if (ampDevice && (_connectInProgress || _device != null)) {
       debugPrint(
-          "BLE: Connection already in progress. Ignoring duplicate request.");
+          "BLE: Amp connection already active/in progress. Ignoring duplicate request.");
       return null;
     }
+
+    if (!ampDevice && _connectInProgress) {
+      for (int i = 0; i < 30 && _connectInProgress; i++) {
+        await Future.delayed(const Duration(milliseconds: 200));
+      }
+      if (_connectInProgress) {
+        debugPrint(
+            "BLE: Connection busy. Skipping concurrent BLE MIDI connect.");
+        return null;
+      }
+    }
+
     _connectInProgress = true;
+    bool ampConnectedOnThisCall = false;
     BluetoothDevice fbpDevice = (device as FBPBleDevice).device;
 
-    if (!ampDevice) {
-      var state = await fbpDevice.state.first;
-      if (state == BluetoothDeviceState.connected) {
-        debugPrint("M-Vave/MIDI: Clearing cache and forcing disconnect...");
-        if (Platform.isAndroid) {
-          try {
-            await fbpDevice.clearGattCache();
-          } catch (_) {}
-        }
-        await fbpDevice.disconnect();
-        await Future.delayed(const Duration(milliseconds: 500));
-      }
+    if (ampDevice && _device == null) {
+      setMidiSetupStatus(MidiSetupStatus.deviceConnecting);
     }
 
-    await stopScanning();
-    setMidiSetupStatus(MidiSetupStatus.deviceConnecting);
-    
     try {
-      debugPrint("BLE: Initiating connection to ${device.name}...");
-      await fbpDevice.connect(
-          autoConnect: false, timeout: const Duration(seconds: 5));
-    } on Exception catch (e) {
-      debugPrint("BLE: Connection failed with exception: $e");
-      _connectInProgress = false;
-      setMidiSetupStatus(MidiSetupStatus.deviceIdle);
-      return null;
-    } catch (e) {
-      debugPrint("Connect error $e");
-      _connectInProgress = false;
-      setMidiSetupStatus(MidiSetupStatus.deviceIdle);
-      if (e == 'already_connected') return null;
-      rethrow;
-    }
-
-    if (ampDevice) {
-      _device = device as FBPBleDevice;
-    }
-
-    if (Platform.isAndroid) {
-      try {
-        debugPrint("BLE: Requesting MTU 256 for Android...");
-        await fbpDevice.requestMtu(256);
-        await Future.delayed(const Duration(milliseconds: 100));
-      } catch (e) {
-        debugPrint("BLE: Request MTU failed: $e");
-      }
-    }
-
-    List<BluetoothService> services = [];
-    try {
-      services = await fbpDevice.discoverServices();
-    } catch (e) {
-      debugPrint("BLE: Service discovery failed: $e");
-      _connectInProgress = false;
-      if (ampDevice) _device = null;
-      await fbpDevice.disconnect();
-      setMidiSetupStatus(MidiSetupStatus.deviceIdle);
-      return null;
-    }
-
-    //find midi service
-    BluetoothService? midiService;
-    for (var element in services) {
-      if (element.uuid.toString().toUpperCase() ==
-              "03B80E5A-EDE8-4B33-A751-6CE34EC4C700" ||
-          element.uuid == Guid(BLEController.midiServiceGuid)) {
-        midiService = element;
-      }
-    }
-    if (midiService != null) {
-      for (var characteristic in midiService.characteristics) {
-        if (characteristic.uuid.toString().toUpperCase() ==
-                "7772E5DB-3868-4112-A1A9-F2669D106BF3" ||
-            characteristic.uuid == Guid(BLEController.midiCharacteristicGuid)) {
-          
-          if (ampDevice) {
-            _connectAmpDevice(fbpDevice, characteristic);
-            return null;
-          } else {
-            debugPrint("M-Vave/MIDI: Resetting CCCD notifications...");
+      if (!ampDevice) {
+        var state = await fbpDevice.state.first.timeout(
+          const Duration(milliseconds: 600),
+          onTimeout: () => BluetoothDeviceState.disconnected,
+        );
+        if (state == BluetoothDeviceState.connected) {
+          debugPrint("M-Vave/MIDI: Clearing cache and forcing disconnect...");
+          if (Platform.isAndroid) {
             try {
-              await characteristic.setNotifyValue(false);
+              await fbpDevice.clearGattCache();
             } catch (_) {}
-            
-            await Future.delayed(const Duration(milliseconds: 300));
-            await characteristic.setNotifyValue(true);
-            debugPrint("M-Vave/MIDI: Notifications forced on.");
-            
-            _connectInProgress = false;
-            return BLEConnection(characteristic.value);
+          }
+          try {
+            await fbpDevice.disconnect();
+          } catch (_) {}
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+      }
+
+      if (isScanning) {
+        try {
+          await stopScanning();
+        } catch (_) {}
+      }
+
+      bool alreadyConnected = false;
+      try {
+        debugPrint("BLE: Initiating connection to ${device.name}...");
+        await fbpDevice.connect(
+            autoConnect: false, timeout: const Duration(seconds: 5));
+      } on Exception catch (e) {
+        if (!ampDevice && e.toString().contains('already_connected')) {
+          debugPrint(
+              "BLE MIDI: Already connected at OS level; continuing discovery.");
+          alreadyConnected = true;
+        } else {
+          debugPrint("BLE: Connection failed with exception: $e");
+          return null;
+        }
+      } catch (e) {
+        if (e == 'already_connected' ||
+            e.toString().contains('already_connected')) {
+          if (!ampDevice) {
+            debugPrint(
+                "BLE MIDI: Already connected; continuing service discovery.");
+            alreadyConnected = true;
+          } else {
+            return null;
+          }
+        } else {
+          debugPrint("Connect error $e");
+          rethrow;
+        }
+      }
+
+      if (ampDevice) {
+        _device = device;
+      }
+
+      if (Platform.isAndroid && (ampDevice || !alreadyConnected)) {
+        const int minNamMtu = 57;
+        try {
+          debugPrint("BLE: Requesting MTU 256 for Android...");
+          int negotiatedMtu = await fbpDevice.requestMtu(256);
+          await Future.delayed(const Duration(milliseconds: 100));
+          if (ampDevice && negotiatedMtu < minNamMtu) {
+            debugPrint(
+                "BLE: Negotiated MTU ($negotiatedMtu) < $minNamMtu; retrying MTU 256...");
+            await Future.delayed(const Duration(milliseconds: 150));
+            negotiatedMtu = await fbpDevice.requestMtu(256);
+          }
+          if (ampDevice && negotiatedMtu < minNamMtu) {
+            debugPrint(
+                "BLE WARNING: Negotiated MTU ($negotiatedMtu) is below $minNamMtu; 54-byte NAM NF SysEx writes may fail.");
+          } else {
+            debugPrint("BLE: Negotiated MTU=$negotiatedMtu");
+          }
+        } catch (e) {
+          debugPrint("BLE: Request MTU failed: $e");
+        }
+      }
+
+      List<BluetoothService> services = [];
+      try {
+        services = await fbpDevice.discoverServices();
+      } catch (e) {
+        debugPrint("BLE: Service discovery failed: $e");
+        if (ampDevice) _device = null;
+        try {
+          await fbpDevice.disconnect();
+        } catch (_) {}
+        return null;
+      }
+
+      //find midi service
+      BluetoothService? midiService;
+      for (var element in services) {
+        if (element.uuid.toString().toUpperCase() ==
+                "03B80E5A-EDE8-4B33-A751-6CE34EC4C700" ||
+            element.uuid == Guid(BLEController.midiServiceGuid)) {
+          midiService = element;
+        }
+      }
+      if (midiService != null) {
+        for (var characteristic in midiService.characteristics) {
+          if (characteristic.uuid.toString().toUpperCase() ==
+                  "7772E5DB-3868-4112-A1A9-F2669D106BF3" ||
+              characteristic.uuid ==
+                  Guid(BLEController.midiCharacteristicGuid)) {
+            if (ampDevice) {
+              ampConnectedOnThisCall = true;
+              _connectAmpDevice(fbpDevice, characteristic);
+              return null;
+            } else {
+              debugPrint("M-Vave/MIDI: Resetting CCCD notifications...");
+              try {
+                await characteristic.setNotifyValue(false);
+              } catch (_) {}
+
+              await Future.delayed(const Duration(milliseconds: 300));
+              try {
+                await characteristic.setNotifyValue(true);
+                debugPrint("M-Vave/MIDI: Notifications forced on.");
+              } catch (e) {
+                debugPrint("M-Vave/MIDI: setNotifyValue(true) failed: $e");
+                try {
+                  await fbpDevice.disconnect();
+                } catch (_) {}
+                return null;
+              }
+
+              return BLEConnection(characteristic.value);
+            }
           }
         }
       }
-    }
-    
-    _connectInProgress = false;
-    if (ampDevice) _device = null;
-    await fbpDevice.disconnect();
-    setMidiSetupStatus(MidiSetupStatus.deviceIdle);
 
-    return null;
+      if (ampDevice) _device = null;
+      try {
+        await fbpDevice.disconnect();
+      } catch (_) {}
+      return null;
+    } finally {
+      _connectInProgress = false;
+      if (!ampConnectedOnThisCall && _device == null) {
+        setMidiSetupStatus(MidiSetupStatus.deviceIdle);
+      }
+    }
   }
 
   void _connectAmpDevice(
@@ -235,6 +314,7 @@ class FlutterBluePlusController extends BLEController {
     _connectInProgress = false;
     setMidiSetupStatus(MidiSetupStatus.deviceConnected);
 
+    _deviceStreamSubscription?.cancel();
     _deviceStreamSubscription = device.state.listen((event) {
       if (event == BluetoothDeviceState.disconnected) {
         if (Platform.isAndroid) {
@@ -244,6 +324,7 @@ class FlutterBluePlusController extends BLEController {
         }
 
         _deviceStreamSubscription?.cancel();
+        _deviceStreamSubscription = null;
         _device = null;
         _midiCharacteristic = null;
         _connectInProgress = false;
@@ -260,11 +341,22 @@ class FlutterBluePlusController extends BLEController {
 
   @override
   void disconnectDevice() async {
-    if (_device != null) {
+    final FBPBleDevice? active = _device;
+    if (active != null) {
+      _deviceStreamSubscription?.cancel();
+      _deviceStreamSubscription = null;
       _connectInProgress = false;
-      await _device?.device.disconnect();
       _midiCharacteristic = null;
       _device = null;
+      if (Platform.isAndroid) {
+        try {
+          await active.device.clearGattCache();
+        } catch (_) {}
+      }
+      try {
+        await active.device.disconnect();
+      } catch (_) {}
+      setMidiSetupStatus(MidiSetupStatus.deviceDisconnected);
     }
   }
 
@@ -273,6 +365,7 @@ class FlutterBluePlusController extends BLEController {
     _scanningStatusSubscription?.cancel();
     _bluetoothStateSubscription?.cancel();
     _scanSubscription?.cancel();
+    _deviceStreamSubscription?.cancel();
     _device?.device.disconnect();
     _connectInProgress = false;
   }
@@ -302,8 +395,10 @@ class FlutterBluePlusController extends BLEController {
         case BluetoothState.turningOn:
         case BluetoothState.on:
           bleState = BleState.on;
-          setMidiSetupStatus(MidiSetupStatus.deviceSearching);
-          startScanning();
+          if (_device == null) {
+            setMidiSetupStatus(MidiSetupStatus.deviceSearching);
+            startScanning();
+          }
           break;
         case BluetoothState.turningOff:
           flutterBlue.stopScan();
@@ -332,7 +427,10 @@ class FlutterBluePlusController extends BLEController {
       var devNames = deviceListProvider.call();
 
       for (ScanResult result in results) {
-        if (devNames.containsPartial(result.device.name)) {
+        final String advName = result.device.name.isNotEmpty
+            ? result.device.name
+            : result.advertisementData.localName;
+        if (advName.isNotEmpty && devNames.containsPartial(advName)) {
           nuxDevices.add(result);
         } else {
           bool validDevice = false;
@@ -360,10 +458,20 @@ class FlutterBluePlusController extends BLEController {
 
       onScanResults(nuxBle, ctrlBle);
 
-      setMidiSetupStatus(MidiSetupStatus.deviceFound);
+      // Keep MidiSetupStatus locked at deviceConnected while an amp is active
+      if (_device == null && !_connectInProgress) {
+        setMidiSetupStatus(MidiSetupStatus.deviceFound);
+      }
 
       for (ScanResult r in results) {
-        debugPrint('${r.device.name} found! rssi: ${r.rssi}');
+        final String rName = r.device.name.isNotEmpty
+            ? r.device.name
+            : r.advertisementData.localName;
+        if (rName.isEmpty) continue;
+        final String rId = r.device.id.toString().toLowerCase();
+        if (_loggedScanDevices.add(rId)) {
+          debugPrint('$rName found! rssi: ${r.rssi}');
+        }
       }
     });
   }

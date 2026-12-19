@@ -526,28 +526,39 @@ class PresetsStorage extends ChangeNotifier {
   }
 
   Future<int> presetsFromJson(String jsonData) async {
+    final dynamic decoded;
     try {
-      Map<String, dynamic> data = json.decode(jsonData);
-
-      if (!data.containsKey("type")) return Future.error("Wrong File");
-      if (data["type"] == presetsSingle) {
-        //single preset
-        Map<String, dynamic> pr = data["data"];
-        bool loaded = await _presetFromJson(pr["category"], pr["name"], pr);
-        return loaded ? 1 : 0;
-      } else if (data["type"] == presetsMultiple) {
-        int count = 0;
-        //this is array of presets
-        List<dynamic> pr = data["data"];
-        for (Map<String, dynamic> item in pr) {
-          bool loaded =
-              await _presetFromJson(item["category"], item["name"], item);
-          if (loaded) count++;
-        }
-        return count;
-      }
+      decoded = json.decode(jsonData);
     } on FormatException {
       return Future.error("Wrong File");
+    }
+    if (decoded is! Map<String, dynamic>) {
+      return Future.error("Wrong File");
+    }
+    final Map<String, dynamic> data = decoded;
+
+    if (!data.containsKey("type")) return Future.error("Wrong File");
+    if (data["type"] == presetsSingle) {
+      //single preset
+      if (data["data"] is! Map) return Future.error("Wrong File");
+      final Map<String, dynamic> pr =
+          Map<String, dynamic>.from(data["data"] as Map);
+      bool loaded = await _presetFromJson(pr["category"], pr["name"], pr);
+      return loaded ? 1 : 0;
+    } else if (data["type"] == presetsMultiple) {
+      int count = 0;
+      //this is array of presets
+      if (data["data"] is! List) return Future.error("Wrong File");
+      List<dynamic> pr = data["data"];
+      for (final dynamic rawItem in pr) {
+        if (rawItem is! Map) continue;
+        final Map<String, dynamic> item =
+            Map<String, dynamic>.from(rawItem);
+        bool loaded =
+            await _presetFromJson(item["category"], item["name"], item);
+        if (loaded) count++;
+      }
+      return count;
     }
     return 0;
   }

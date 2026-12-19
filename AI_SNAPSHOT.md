@@ -4,13 +4,14 @@
 
 - **Repository:** `mightier_amp_EQ`
 - **Detected Stack:** `Flutter / Dart` (`flutter`)
-- **Tracked/Text Files Scanned:** `589` files (4424.1 KB excluding build/cache/binary/secrets)
+- **Tracked/Text Files Scanned:** `589` files (4456.2 KB excluding build/cache/binary/secrets)
 - **Top File Types:** `.dart` (281), `(no ext)` (58), `.xml` (29), `.md` (26), `.h` (21), `.gradle` (19), `.yaml` (15), `.java` (15)
 
 ## Git Status, Recent Commits & Redacted Env
 ```
 
 -- git log -n 8 --oneline --
+3451885 sync
 6f14ea1 sync
 e7d4770 sync
 29ed68e sync
@@ -18,7 +19,6 @@ f79f3ee sync
 9a63374 sync
 cabc80f gradle update
 daaa6fa update
-f3ece56 1st commit
 ```
 
 ## Project File Tree (Filtered)
@@ -104,7 +104,7 @@ f3ece56 1st commit
   lib/UI/mightierIcons.dart                                        2209 bytes
   lib/UI/theme.dart                                                6275 bytes
   lib/UI/utils.dart                                                 607 bytes
-  lib/UI/pages/DebugConsolePage.dart                               1654 bytes
+  lib/UI/pages/DebugConsolePage.dart                               5434 bytes
   lib/UI/pages/calibration.dart                                    3649 bytes
   lib/UI/pages/developerPage.dart                                  8721 bytes
   lib/UI/pages/drumsPage.dart                                       309 bytes
@@ -218,13 +218,13 @@ f3ece56 1st commit
   lib/audio/widgets/media_library/media_browse.dart                4728 bytes
   lib/audio/widgets/online_source/online_source.dart               2207 bytes
   lib/audio/widgets/online_source/search_screen.dart               8097 bytes
-  lib/bluetooth/NuxDeviceControl.dart                             17680 bytes
-  lib/bluetooth/PresetPreloader.dart                              25558 bytes
-  lib/bluetooth/bleMidiHandler.dart                                6040 bytes
-  lib/bluetooth/ble_controllers/BLEController.dart                 6341 bytes
+  lib/bluetooth/NuxDeviceControl.dart                             19370 bytes
+  lib/bluetooth/PresetPreloader.dart                              26923 bytes
+  lib/bluetooth/bleMidiHandler.dart                                6849 bytes
+  lib/bluetooth/ble_controllers/BLEController.dart                 6464 bytes
   lib/bluetooth/ble_controllers/DummyBLEController.dart            1037 bytes
   lib/bluetooth/ble_controllers/FlutterBluePluginController.dart     9147 bytes
-  lib/bluetooth/ble_controllers/FlutterBluePlusController.dart    11606 bytes
+  lib/bluetooth/ble_controllers/FlutterBluePlusController.dart    15390 bytes
   lib/bluetooth/ble_controllers/FlutterReactiveBle.dart            8338 bytes
   lib/bluetooth/ble_controllers/MightyBle.dart                     5694 bytes
   lib/bluetooth/ble_controllers/QuickBlueController.dart           8865 bytes
@@ -240,15 +240,15 @@ f3ece56 1st commit
   lib/bluetooth/devices/NuxMightyLiteMk2.dart                      6549 bytes
   lib/bluetooth/devices/NuxMightyNamPro.dart                       1881 bytes
   lib/bluetooth/devices/NuxMightyPlugAir.dart                      7520 bytes
-  lib/bluetooth/devices/NuxMightyPlugPro.dart                      8181 bytes
+  lib/bluetooth/devices/NuxMightyPlugPro.dart                      8356 bytes
   lib/bluetooth/devices/NuxMightySpace.dart                        2615 bytes
   lib/bluetooth/devices/NuxReorderableDevice.dart                  1346 bytes
   lib/bluetooth/devices/communication/communication.dart           3902 bytes
   lib/bluetooth/devices/communication/liteCommunication.dart       7614 bytes
   lib/bluetooth/devices/communication/liteMk2Communication.dart     1177 bytes
-  lib/bluetooth/devices/communication/namProCommunication.dart     6882 bytes
+  lib/bluetooth/devices/communication/namProCommunication.dart    12818 bytes
   lib/bluetooth/devices/communication/plugAirCommunication.dart     7703 bytes
-  lib/bluetooth/devices/communication/plugProCommunication.dart    28568 bytes
+  lib/bluetooth/devices/communication/plugProCommunication.dart    30297 bytes
   lib/bluetooth/devices/device_data/drumstyles.dart                5886 bytes
   lib/bluetooth/devices/device_data/processors_list.dart          10634 bytes
   lib/bluetooth/devices/effects/MidiControllerHandles.dart        15586 bytes
@@ -1356,70 +1356,189 @@ f3ece56 1st commit
    19: }
 ```
 
-### `lib/UI/pages/DebugConsolePage.dart` (1654 bytes, 62 lines)
+### `lib/UI/pages/DebugConsolePage.dart` (5434 bytes, 184 lines)
 ```dart
-    1: import 'package:flutter/material.dart';
-    2: import 'package:flutter/services.dart';
-    3: 
-    4: class DebugConsole extends StatelessWidget {
-    5:   static String output = "";
-    6: 
-    7:   const DebugConsole({Key? key}) : super(key: key);
-    8: 
-    9:   static void print(Object? value) {
-   10:     output += "$value\n";
-   11:   }
-   12: 
-   13:   static void printHex(List<int> array) {
-   14:     output += '[ ';
-   15:     output += array
-   16:         .map((x) => '${x < 16 ? '0' : ''}${x.toRadixString(16)}')
-   17:         .join(" ");
-   18:     output += ']\n';
+    1: import 'dart:io';
+    2: 
+    3: import 'package:flutter/material.dart';
+    4: import 'package:flutter/services.dart';
+    5: import 'package:path_provider/path_provider.dart';
+    6: import 'package:share_plus/share_plus.dart';
+    7: 
+    8: import '../../bluetooth/NuxDeviceControl.dart';
+    9: 
+   10: class DebugConsole extends StatefulWidget {
+   11:   static String output = "";
+   12:   static final ValueNotifier<int> _revision = ValueNotifier<int>(0);
+   13: 
+   14:   const DebugConsole({Key? key}) : super(key: key);
+   15: 
+   16:   static void print(Object? value) {
+   17:     output += "$value\n";
+   18:     _revision.value++;
    19:   }
    20: 
-   21:   static void printString(Object? value) {
-   22:     output += "$value\n";
-   23:   }
-   24: 
-   25:   @override
-   26:   Widget build(BuildContext context) {
-   27:     TextEditingController c = TextEditingController(text: DebugConsole.output);
-   28:     return Scaffold(
-   29:       appBar: AppBar(title: const Text("Debug console")),
-   30:       body: SafeArea(
-   31:         child: Column(
-   32:           children: [
-   33:             Expanded(
-   34:               child: TextField(
-   35:                 maxLines: null,
-   36:                 readOnly: true,
-   37:                 controller: c,
-   38:               ),
-   39:             ),
-   40:             Row(
-   41:               mainAxisAlignment: MainAxisAlignment.center,
-   42:               children: [
-   43:                 ElevatedButton(
-   44:                     onPressed: () {
-   45:                       Clipboard.setData(ClipboardData(text: output));
-   46:                     },
-   47:                     child: const Text("Copy to Clipboard")),
-   48:                 const SizedBox(width: 8),
-   49:                 ElevatedButton(
-   50:                     onPressed: () {
-   51:                       output = "";
-   52:                       c.clear();
-   53:                     },
-   54:                     child: const Text("Clear")),
-   55:               ],
-   56:             )
-   57:           ],
-   58:         ),
-   59:       ),
-   60:     );
-   61:   }
-   62: }
+   21:   static void printHex(List<int> array) {
+   22:     output += '[ ';
+   23:     output += array
+   24:         .map((x) => '${x < 16 ? '0' : ''}${x.toRadixString(16)}')
+   25:         .join(" ");
+   26:     output += ']\n';
+   27:     _revision.value++;
+   28:   }
+   29: 
+   30:   static void printString(Object? value) {
+   31:     output += "$value\n";
+   32:     _revision.value++;
+   33:   }
+   34: 
+   35:   @override
+   36:   State<DebugConsole> createState() => _DebugConsoleState();
+   37: }
+   38: 
+   39: class _DebugConsoleState extends State<DebugConsole> {
+   40:   late final TextEditingController _controller;
+   41:   bool _sharing = false;
+   42: 
+   43:   @override
+   44:   void initState() {
+   45:     super.initState();
+   46:     _controller = TextEditingController(text: DebugConsole.output);
+   47:     DebugConsole._revision.addListener(_onLogUpdated);
+   48:   }
+   49: 
+   50:   @override
+   51:   void dispose() {
+   52:     DebugConsole._revision.removeListener(_onLogUpdated);
+   53:     _controller.dispose();
+   54:     super.dispose();
+   55:   }
+   56: 
+   57:   void _onLogUpdated() {
+   58:     if (!mounted) return;
+   59:     _controller.text = DebugConsole.output;
+   60:   }
+   61: 
+   62:   String _twoDigits(int n) => n.toString().padLeft(2, '0');
+   63: 
+   64:   Future<void> _shareLogFile() async {
+   65:     if (_sharing) return;
+   66:     if (DebugConsole.output.trim().isEmpty) {
+   67:       ScaffoldMessenger.of(context).showSnackBar(
+   68:         const SnackBar(content: Text("Debug console log is empty.")),
+   69:       );
+   70:       return;
+   71:     }
+   72: 
+   73:     setState(() {
+   74:       _sharing = true;
+   75:     });
+   76: 
+   77:     try {
+   78:       final box = context.findRenderObject() as RenderBox?;
+   79:       final Rect? shareOrigin =
+   80:           box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
+   81: 
+   82:       final DateTime now = DateTime.now();
+   83:       final String stamp =
+   84:           "${now.year}${_twoDigits(now.month)}${_twoDigits(now.day)}_"
+   85:           "${_twoDigits(now.hour)}${_twoDigits(now.minute)}${_twoDigits(now.second)}";
+   86: 
+   87:       final ctrl = NuxDeviceControl.instance();
+   88:       final String header =
+   89:           "=== Mightier Amp Debug Log ($now) ===\n"
+   90:           "Device Profile: ${ctrl.device.productName} (${ctrl.device.productStringId})\n"
+   91:           "Connected: ${ctrl.isConnected}\n"
+   92:           "=====================================\n\n";
+   93: 
+   94:       final Directory tempDir = await getTemporaryDirectory();
+   95:       final File logFile =
+   96:           File("${tempDir.path}/mightier_amp_debug_$stamp.log");
+   97:       await logFile.writeAsString(header + DebugConsole.output, flush: true);
+   98: 
+   99:       await Share.shareXFiles(
+  100:         [XFile(logFile.path, mimeType: 'text/plain')],
+  101:         subject: "Mightier Amp Debug Log ($stamp)",
+  102:         sharePositionOrigin: shareOrigin,
+  103:       );
+  104:     } catch (e) {
+  105:       if (!mounted) return;
+  106:       ScaffoldMessenger.of(context).showSnackBar(
+  107:         SnackBar(content: Text("Failed to share log file: $e")),
+  108:       );
+  109:     } finally {
+  110:       if (mounted) {
+  111:         setState(() {
+  112:           _sharing = false;
+  113:         });
+  114:       }
+  115:     }
+  116:   }
+  117: 
+  ... (4 middle lines omitted in --sliced mode) ...
+  122:         title: const Text("Debug console"),
+  123:         actions: [
+  124:           IconButton(
+  125:             tooltip: "Share Log File",
+  126:             icon: const Icon(Icons.share),
+  127:             onPressed: _sharing ? null : _shareLogFile,
+  128:           ),
+  129:         ],
+  130:       ),
+  131:       body: SafeArea(
+  132:         child: Column(
+  133:           children: [
+  134:             Expanded(
+  135:               child: Padding(
+  136:                 padding: const EdgeInsets.symmetric(horizontal: 8.0),
+  137:                 child: TextField(
+  138:                   maxLines: null,
+  139:                   readOnly: true,
+  140:                   controller: _controller,
+  141:                 ),
+  142:               ),
+  143:             ),
+  144:             Padding(
+  145:               padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 8.0),
+  146:               child: Wrap(
+  147:                 spacing: 8,
+  148:                 runSpacing: 8,
+  149:                 alignment: WrapAlignment.center,
+  150:                 children: [
+  151:                   ElevatedButton.icon(
+  152:                     onPressed: _sharing ? null : _shareLogFile,
+  153:                     icon: const Icon(Icons.share, size: 18),
+  154:                     label: const Text("Share File"),
+  155:                   ),
+  156:                   ElevatedButton(
+  157:                     onPressed: () {
+  158:                       Clipboard.setData(
+  159:                           ClipboardData(text: DebugConsole.output));
+  160:                       ScaffoldMessenger.of(context).showSnackBar(
+  161:                         const SnackBar(
+  162:                           content: Text("Copied logs to clipboard."),
+  163:                           duration: Duration(seconds: 2),
+  164:                         ),
+  165:                       );
+  166:                     },
+  167:                     child: const Text("Copy"),
+  168:                   ),
+  169:                   ElevatedButton(
+  170:                     onPressed: () {
+  171:                       DebugConsole.output = "";
+  172:                       _controller.clear();
+  173:                     },
+  174:                     child: const Text("Clear"),
+  175:                   ),
+  176:                 ],
+  177:               ),
+  178:             ),
+  179:           ],
+  180:         ),
+  181:       ),
+  182:     );
+  183:   }
+  184: }
 ```
 
 ### `lib/UI/pages/calibration.dart` (3649 bytes, 120 lines)

@@ -386,6 +386,7 @@ class PlugProPreset extends Preset {
 
     for (int i = 0; i < PresetDataIndexPlugPro.effectTypesIndex.length; i++) {
       int nuxSlot = PresetDataIndexPlugPro.effectTypesIndex[i];
+      if (nuxSlot >= nuxData.length) continue;
       NuxFXID fxid = NuxFXID.fromInt(nuxSlot);
 
       //set proper effect
@@ -416,8 +417,10 @@ class PlugProPreset extends Preset {
       }
     }
 
-    double masterVol = nuxData[PresetDataIndexPlugPro.MASTER].toDouble();
-    setVolume(masterVol, false);
+    if (nuxData.length > PresetDataIndexPlugPro.MASTER) {
+      double masterVol = nuxData[PresetDataIndexPlugPro.MASTER].toDouble();
+      setVolume(masterVol, false);
+    }
   }
 
   @override

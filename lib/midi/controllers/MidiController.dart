@@ -117,6 +117,7 @@ abstract class MidiController {
     var data = <String, dynamic>{};
     data["name"] = name;
     data["id"] = id;
+    data["type"] = type.name;
 
     List<Map<String, dynamic>> hk = [];
 

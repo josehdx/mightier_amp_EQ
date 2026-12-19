@@ -106,11 +106,12 @@ abstract class BLEController {
   StreamSubscription<List<int>> registerDataListener(
       Function(List<int>) listener);
 
-  bool _isNfSysEx(List<int> data) {
-    return data.length > 10 &&
+  bool _isNfWriteSysEx(List<int> data) {
+    return data.length >= 13 &&
         data[2] == MidiMessageValues.sysExStart &&
         data[8] == 0x4E &&
-        data[9] == 0x46;
+        data[9] == 0x46 &&
+        data[11] == 0x01;
   }
 
   void sendData(List<int> data) {
@@ -124,9 +125,11 @@ abstract class BLEController {
           element[3] == data[3]);
       dataQueue.addFirst(inFlight);
     }
-    if (_isNfSysEx(data) && dataQueue.isNotEmpty) {
+    if (_isNfWriteSysEx(data) && dataQueue.isNotEmpty) {
+      final int targetSlot = data[12];
       var inFlight = dataQueue.removeFirst();
-      dataQueue.removeWhere((element) => _isNfSysEx(element));
+      dataQueue.removeWhere(
+          (element) => _isNfWriteSysEx(element) && element[12] == targetSlot);
       dataQueue.addFirst(inFlight);
     }
 

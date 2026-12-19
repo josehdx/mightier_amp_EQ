@@ -1,5 +1,4 @@
 import 'package:convert/convert.dart';
-import 'package:flutter/material.dart';
 
 import '../../NuxDeviceControl.dart';
 import '../NuxConstants.dart';
@@ -15,7 +14,7 @@ import '../effects/plug_pro/EQ.dart';
 import 'PlugProPreset.dart';
 
 class NamProPreset extends PlugProPreset {
-  final List<Processor> _namAmpList = [NamAmp()];
+  final List<Amplifier> _namAmpList = [NamAmp()];
 
   late final List<Processor> _namEqList = [
     EQSixBand(),
@@ -41,8 +40,37 @@ class NamProPreset extends PlugProPreset {
     required String channelName,
   }) : super(device: device, channel: channel, channelName: channelName) {
     amplifierList.clear();
-    amplifierList.add(NamAmp());
+    amplifierList.add(_namAmpList.first);
 
+    _ensureCustomBlocks();
+  }
+
+  void ensureCustomBlocks() => _ensureCustomBlocks();
+
+  void applyStockOrder(List<NuxFXID> stockOrder) {
+    final int prevPosA = processorAtSlot.indexOf(MightyNamFXID.fxA);
+    final int prevPosB = processorAtSlot.indexOf(MightyNamFXID.fxB);
+    final int posA = prevPosA >= 0 ? prevPosA : 2;
+    final int posB = prevPosB >= 0 ? prevPosB : 3;
+
+    final List<NuxFXID> filtered = stockOrder
+        .where((id) => id != MightyNamFXID.fxA && id != MightyNamFXID.fxB)
+        .toList();
+
+    processorAtSlot.clear();
+    processorAtSlot.addAll(filtered);
+
+    if (posA <= posB) {
+      processorAtSlot.insert(
+          posA.clamp(0, processorAtSlot.length), MightyNamFXID.fxA);
+      processorAtSlot.insert(
+          posB.clamp(0, processorAtSlot.length), MightyNamFXID.fxB);
+    } else {
+      processorAtSlot.insert(
+          posB.clamp(0, processorAtSlot.length), MightyNamFXID.fxB);
+      processorAtSlot.insert(
+          posA.clamp(0, processorAtSlot.length), MightyNamFXID.fxA);
+    }
     _ensureCustomBlocks();
   }
 
@@ -195,10 +223,11 @@ class NamProPreset extends PlugProPreset {
     int posA = processorAtSlot.indexOf(MightyNamFXID.fxA);
     if (posA == -1) posA = 2;
     posA = posA.clamp(0, 10);
-    config[0] = _fxAList[selectedFxA].nuxIndex.clamp(1, 7);
+    final int idxA = selectedFxA.clamp(0, _fxAList.length - 1);
+    config[0] = _fxAList[idxA].nuxIndex.clamp(1, 7);
     config[1] = fxAEnabled ? 1 : 0;
     config[2] = posA;
-    for (var p in _fxAList[selectedFxA].parameters) {
+    for (var p in _fxAList[idxA].parameters) {
       if (p.devicePresetIndex >= 3 && p.devicePresetIndex < 10) {
         config[0 + p.devicePresetIndex] = p.midiValue; 
       }
@@ -210,10 +239,11 @@ class NamProPreset extends PlugProPreset {
     if (posB == posA) {
       posB = (posA == 10) ? posA - 1 : posA + 1;
     }
-    config[16] = _fxBList[selectedFxB].nuxIndex.clamp(1, 7);
+    final int idxB = selectedFxB.clamp(0, _fxBList.length - 1);
+    config[16] = _fxBList[idxB].nuxIndex.clamp(1, 7);
     config[17] = fxBEnabled ? 1 : 0;
     config[18] = posB;
-    for (var p in _fxBList[selectedFxB].parameters) {
+    for (var p in _fxBList[idxB].parameters) {
       if (p.devicePresetIndex >= 3 && p.devicePresetIndex < 10) {
         config[16 + p.devicePresetIndex] = p.midiValue; 
       }
@@ -253,17 +283,14 @@ class NamProPreset extends PlugProPreset {
 
   @override
   void swapProcessorSlots(int from, int to, notifyBT) {
-    var fxFrom = processorAtSlot[from];
-
-    for (int i = from; i < device.effectsChainLength - 1; i++) {
-      processorAtSlot[i] = processorAtSlot[i + 1];
+    _ensureCustomBlocks();
+    if (from == to ||
+        from < 0 ||
+        to < 0 ||
+        from >= processorAtSlot.length ||
+        to >= processorAtSlot.length) {
+      return;
     }
-
-    for (int i = device.effectsChainLength - 1; i > to; i--) {
-      processorAtSlot[i] = processorAtSlot[i - 1];
-    }
-
-    processorAtSlot[to] = fxFrom;
     super.swapProcessorSlots(from, to, notifyBT);
   }
 
@@ -277,6 +304,7 @@ class NamProPreset extends PlugProPreset {
 
     for (int i = 0; i < PresetDataIndexPlugPro.effectTypesIndex.length; i++) {
       int nuxSlot = PresetDataIndexPlugPro.effectTypesIndex[i];
+      if (nuxSlot >= nuxData.length) continue;
       NuxFXID fxid = NuxFXID.fromInt(nuxSlot);
 
       int effectParam = nuxData[nuxSlot];
@@ -309,7 +337,7 @@ class NamProPreset extends PlugProPreset {
     List<NuxFXID> stockOrder = [];
     int start = PresetDataIndexPlugPro.LINK1;
     if (nuxData.length > start) {
-      for (int i = 0; i < 3; i++) {
+      for (int i = 0; i < 3 && start < nuxData.length; i++) {
         if (!PresetDataIndexPlugPro.effectTypesIndex.contains(nuxData[start])) {
           start++;
         }

@@ -51,8 +51,12 @@ class BLEMidiHandler {
 
   //controller devices
   var _controllerDevices = <BLEScanResult>[];
+  final StreamController<List<BLEScanResult>> _controllerDevicesStream =
+      StreamController<List<BLEScanResult>>.broadcast();
 
   List<BLEScanResult> get controllerDevices => _controllerDevices;
+  Stream<List<BLEScanResult>> get controllerDevicesStream =>
+      _controllerDevicesStream.stream;
 
   BLEDevice? get connectedDevice {
     return bleController.connectedDevice;
@@ -145,8 +149,22 @@ class BLEMidiHandler {
 
   void _onScanResults(
       List<BLEScanResult> nuxResults, List<BLEScanResult> controllerResults) {
-    _nuxDevices = nuxResults;
+    final BLEDevice? activeAmp = connectedDevice;
+    if (activeAmp != null && !nuxResults.any((r) => r.id == activeAmp.id)) {
+      final List<BLEScanResult> merged = <BLEScanResult>[];
+      for (final existing in _nuxDevices) {
+        if (existing.id == activeAmp.id) {
+          merged.add(existing);
+          break;
+        }
+      }
+      merged.addAll(nuxResults);
+      _nuxDevices = merged;
+    } else {
+      _nuxDevices = nuxResults;
+    }
     _controllerDevices = controllerResults;
+    _controllerDevicesStream.add(_controllerDevices);
   }
 
   void setAmpDeviceIdProvider(List<String> Function() provider) {
@@ -156,6 +174,11 @@ class BLEMidiHandler {
   void startScanning(bool manual) {
     if (!_granted) return;
     _manualScan = manual;
+    bleController.startScanning();
+  }
+
+  void startBackgroundScanning() {
+    if (!_granted) return;
     bleController.startScanning();
   }
 

@@ -238,7 +238,7 @@ class NuxMightyPlugPro extends NuxReorderableDevice<PlugProPreset>
   @override
   void setUsbDryWetVol(int vol) {
     config.usbDryWet = vol;
-    _communication.setUsbDryWet(vol);
+    (communication as PlugProCommunication).setUsbDryWet(vol);
   }
 
   @override
@@ -264,7 +264,7 @@ class NuxMightyPlugPro extends NuxReorderableDevice<PlugProPreset>
         config.drumsTreble = value;
         break;
     }
-    if (send) _communication.setDrumsTone(value, control);
+    if (send) (communication as PlugProCommunication).setDrumsTone(value, control);
   }
 
   @override
@@ -274,32 +274,32 @@ class NuxMightyPlugPro extends NuxReorderableDevice<PlugProPreset>
 
   @override
   void tunerEnable(bool enable) {
-    _communication.enableTuner(enable);
+    (communication as PlugProCommunication).enableTuner(enable);
   }
 
   @override
   void tunerRequestSettings() {
-    _communication.requestTunerSettings();
+    (communication as PlugProCommunication).requestTunerSettings();
   }
 
   @override
   void tunerSetMode(TunerMode mode) {
     config.tunerData.mode = mode;
-    _communication.tunerSetSettings();
+    (communication as PlugProCommunication).tunerSetSettings();
     notifyTunerListeners();
   }
 
   @override
   void tunerSetReferencePitch(int refPitch) {
     config.tunerData.referencePitch = refPitch;
-    _communication.tunerSetSettings();
+    (communication as PlugProCommunication).tunerSetSettings();
     notifyTunerListeners();
   }
 
   @override
   void tunerMute(bool enable) {
     config.tunerData.muted = enable;
-    _communication.tunerSetSettings();
+    (communication as PlugProCommunication).tunerSetSettings();
     notifyTunerListeners();
   }
 

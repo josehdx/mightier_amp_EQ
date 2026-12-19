@@ -7,6 +7,7 @@ import 'package:mighty_plug_manager/bluetooth/bleMidiHandler.dart';
 import 'package:mighty_plug_manager/midi/UsbMidiManager.dart';
 import 'package:mighty_plug_manager/midi/controllers/BleMidiController.dart';
 import 'package:mighty_plug_manager/midi/controllers/HidController.dart';
+import 'package:mighty_plug_manager/midi/controllers/UsbMidiController.dart';
 import 'package:path/path.dart' as path;
 
 import '../bluetooth/ble_controllers/BLEController.dart';
@@ -67,7 +68,7 @@ class MidiControllerManager extends ChangeNotifier {
 
   String filePath = "";
   late Directory? storageDirectory;
-  late File _controllersFile;
+  File? _controllersFile;
 
   // Persistent memory of saved configs keyed by controller identifier/name
   final Map<String, Map<String, dynamic>> _savedControllersData = {};
@@ -95,11 +96,7 @@ class MidiControllerManager extends ChangeNotifier {
   void _statusListener(statusValue) {
     switch (statusValue) {
       case MidiSetupStatus.deviceFound:
-        for (var dev in BLEMidiHandler.instance().controllerDevices) {
-          if (!BLEMidiHandler.instance().manualScan) {
-            // connection handled by scanner
-          }
-        }
+        // Connection handled by BleMidiManager scanner
         break;
     }
   }
@@ -124,7 +121,7 @@ class MidiControllerManager extends ChangeNotifier {
   Future<void> disconnectAllControllers() async {
     for (var ctrl in _controllers) {
       if (ctrl is BleMidiController && ctrl.connected) {
-        ctrl.disconnect();
+        await ctrl.disconnect();
       }
     }
     await Future.delayed(const Duration(milliseconds: 300));
@@ -143,20 +140,70 @@ class MidiControllerManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  connectAvailableBLEDevices() {
-    for (var c in _controllers) {
-      if (c is BleMidiController) {
-        if (!c.connected) c.connect();
+  bool get hasAnyConnectedBleController =>
+      _controllers.any((c) => c is BleMidiController && c.connected);
+
+  bool get hasSavedBleControllerConfig {
+    final RegExp bleIdPattern = RegExp(
+      r'^([0-9a-f]{2}:){5}[0-9a-f]{2}$|^[0-9a-f]{8}-[0-9a-f-]{27,}$',
+      caseSensitive: false,
+    );
+    for (final cfg in _savedControllersData.values) {
+      final String t = (cfg["type"] ?? "").toString();
+      if (t == ControllerType.MidiBle.name) return true;
+      if (t.isNotEmpty && t != ControllerType.MidiBle.name) continue;
+      final String rawId = (cfg["id"] ?? "").toString().trim();
+      final String rawName = (cfg["name"] ?? "").toString().trim();
+      if (bleIdPattern.hasMatch(rawId)) return true;
+      if (BLEMidiHandler.forcedDevices.contains(rawName)) return true;
+    }
+    return false;
+  }
+
+  Future<void> connectAvailableBLEDevices() async {
+    for (final c in List<MidiController>.from(_controllers)) {
+      if (c is BleMidiController && !c.connected) {
+        await c.connect();
       }
     }
   }
 
+  void onBleScanCompleted() {
+    connectAvailableBLEDevices();
+  }
+
+  void onBluetoothTurnedOff() {
+    for (final c in _controllers) {
+      if (c is BleMidiController) {
+        c.onBluetoothTurnedOff();
+      }
+    }
+    notifyListeners();
+  }
+
   _onBleMidiManagerChanged() {
+    final handler = BLEMidiHandler.instance();
+    final bool safeToConnectNow = handler.connectedDevice != null ||
+        !handler.isScanning ||
+        handler.manualScan;
+
     for (var dev in _bleMidiManager.controllers) {
       MidiController activeCtrl = _findOrRegisterController(dev);
       activeCtrl.setOnStatus(onControllerStatus);
       activeCtrl.setOnDataReceived(onControllerData);
-      _loadControllerHotkeys(activeCtrl);
+      final bool hadSavedConfig = _loadControllerHotkeys(activeCtrl);
+      if (activeCtrl is BleMidiController) {
+        activeCtrl.onRequestReconnectScan =
+            _bleMidiManager.startShortBackgroundScan;
+        if (hadSavedConfig) {
+          activeCtrl.armAutoReconnect();
+        }
+        if (!activeCtrl.connected &&
+            safeToConnectNow &&
+            activeCtrl.needsAutoReconnect) {
+          activeCtrl.connect();
+        }
+      }
     }
     notifyListeners();
   }
@@ -167,7 +214,13 @@ class MidiControllerManager extends ChangeNotifier {
         _sanitizeName(c.name) == _sanitizeName(dev.name));
 
     if (existingIndex != -1) {
-      return _controllers[existingIndex];
+      final existing = _controllers[existingIndex];
+      if (existing is UsbMidiController && dev is UsbMidiController) {
+        existing.updateDevice(dev.device);
+      } else if (existing is BleMidiController && dev is BleMidiController) {
+        existing.updateScanResult(dev.scanResult);
+      }
+      return existing;
     } else {
       _controllers.add(dev);
       return dev;
@@ -311,9 +364,9 @@ class MidiControllerManager extends ChangeNotifier {
 
     // Fallback to reading file
     try {
-      var exists = await _controllersFile.exists();
-      if (exists) {
-        var ctrlJson = await _controllersFile.readAsString();
+      final file = _controllersFile;
+      if (file != null && await file.exists()) {
+        var ctrlJson = await file.readAsString();
         List<dynamic> list = json.decode(ctrlJson);
         _parseConfigList(list);
         _loadControllerHotkeys(_hidController);
@@ -357,8 +410,9 @@ class MidiControllerManager extends ChangeNotifier {
     SharedPrefs().setValue(SettingsKeys.midiHotkeys, jsonData);
 
     try {
-      if (_controllersFile != null) {
-        await _controllersFile.writeAsString(jsonData);
+      final file = _controllersFile;
+      if (file != null) {
+        await file.writeAsString(jsonData);
       }
     } catch (e) {
       debugPrint("Error saving midicontrollers.json: $e");

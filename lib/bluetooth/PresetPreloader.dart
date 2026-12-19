@@ -9,6 +9,8 @@ import '../platform/presetsStorage.dart';
 import 'NuxDeviceControl.dart';
 import 'bleMidiHandler.dart';
 import 'devices/NuxDevice.dart';
+import 'devices/communication/namProCommunication.dart';
+import 'devices/presets/NamProPreset.dart';
 
 typedef PresetJsonMap = Map<String, dynamic>;
 
@@ -104,6 +106,17 @@ class PresetPreloader {
     _uuidToSlot.clear();
     _activeSongPresetKeys.clear();
     _activeCategoryName = "";
+  }
+
+  void invalidateSlot(int slot) {
+    final PresetJsonMap? removed = _slotToPreset.remove(slot);
+    if (removed != null) {
+      final String k = _presetKey(removed);
+      if (_keyToSlot[k] == slot) _keyToSlot.remove(k);
+      final String u = (removed["uuid"] ?? "").toString().trim();
+      if (u.isNotEmpty && _uuidToSlot[u] == slot) _uuidToSlot.remove(u);
+      _log("invalidateSlot($slot) removed '${removed['name']}'");
+    }
   }
 
   void _ensureDeviceCacheValid(NuxDevice dev) {
@@ -240,6 +253,16 @@ class PresetPreloader {
           ? (preset["version"] as num).toInt()
           : 0;
       final targetPreset = dev.getPreset(slot);
+
+      if (targetPreset is NamProPreset) {
+        targetPreset.ensureCustomBlocks();
+        if (!preset.containsKey("fxa")) {
+          targetPreset.fxAEnabled = false;
+        }
+        if (!preset.containsKey("fxb")) {
+          targetPreset.fxBEnabled = false;
+        }
+      }
 
       if (preset.containsKey("volume") && preset["volume"] is num) {
         final double newVol = (preset["volume"] as num).toDouble();
@@ -677,6 +700,9 @@ class PresetPreloader {
 
           // 3. Persist into this hardware color slot's flash memory
           if (dev.presetSaveSupport) {
+            if (dev.communication is NamProCommunication) {
+              await (dev.communication as NamProCommunication).ensureCrcReady();
+            }
             dev.communication.saveCurrentPreset(slot);
             await _waitForBleQueueDrain();
             await Future.delayed(const Duration(milliseconds: 240));
@@ -723,6 +749,15 @@ class PresetPreloader {
       _switchToSlotInstant(dev, ctrl, finalSlot, target);
       await _waitForBleQueueDrain();
       await Future.delayed(const Duration(milliseconds: 120));
+      if (dev.communication is NamProCommunication) {
+        final finalPreset = dev.getPreset(finalSlot);
+        if (finalPreset is NamProPreset) {
+          final namComm = dev.communication as NamProCommunication;
+          await namComm.ensureCrcReady();
+          namComm.sendNfPayload(finalPreset.generateNfPayload());
+          await _waitForBleQueueDrain();
+        }
+      }
       _log("batch complete activeCat='$_activeCategoryName' finalSlot=$finalSlot cachedSlots=${_slotToPreset.keys.toList()}");
       return true;
     } catch (e) {

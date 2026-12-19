@@ -11,6 +11,7 @@ class ChangeCategoryDialog {
   final parentScroll = ScrollController();
   String category;
   String name;
+  final int? channel;
   final Color? confirmColor;
 
   Function(String) onCategoryChange;
@@ -18,6 +19,7 @@ class ChangeCategoryDialog {
   ChangeCategoryDialog(
       {required this.category,
       required this.name,
+      this.channel,
       required this.onCategoryChange,
       this.confirmColor}) {
     categoryCtrl.text = category;
@@ -65,6 +67,7 @@ class ChangeCategoryDialog {
                                   setState(() {
                                     categoryCtrl.text = categories[index];
                                   });
+                                  _formKey.currentState?.validate();
                                 },
                               );
                             },
@@ -82,6 +85,16 @@ class ChangeCategoryDialog {
                         }
                         if (PresetsStorage().findPreset(name, value) != null) {
                           return 'The category already contains a preset with this name!';
+                        }
+                        if (channel != null && value != category) {
+                          final conflict = PresetsStorage().findColorConflict(
+                            value,
+                            channel!,
+                            excludeName: name,
+                          );
+                          if (conflict != null) {
+                            return 'Color already used by "${conflict["name"]}" in this category!';
+                          }
                         }
                         return null;
                       },

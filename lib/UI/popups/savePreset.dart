@@ -88,6 +88,7 @@ class SavePresetDialog {
                                   setState(() {
                                     categoryCtrl.text = categories[index];
                                   });
+                                  _formKey.currentState?.validate();
                                 },
                               );
                             },
@@ -99,6 +100,7 @@ class SavePresetDialog {
                     TextFormField(
                       decoration: const InputDecoration(labelText: "Category"),
                       controller: categoryCtrl,
+                      onChanged: (_) => _formKey.currentState?.validate(),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
                           return 'Please enter preset category';
@@ -113,6 +115,17 @@ class SavePresetDialog {
                       validator: (value) {
                         if (value == null || value.isEmpty) {
                           return 'Please enter preset name';
+                        }
+                        final catName = categoryCtrl.value.text;
+                        if (catName.isNotEmpty) {
+                          final conflict = PresetsStorage().findColorConflict(
+                            catName,
+                            device.selectedChannel,
+                            excludeName: value,
+                          );
+                          if (conflict != null) {
+                            return 'Color already used by "${conflict["name"]}" in this category!';
+                          }
                         }
                         return null;
                       },
@@ -133,6 +146,14 @@ class SavePresetDialog {
             TextButton(
               onPressed: () {
                 if (_formKey.currentState!.validate()) {
+                  final conflict = PresetsStorage().findColorConflict(
+                    categoryCtrl.value.text,
+                    device.selectedChannel,
+                    excludeName: nameCtrl.value.text,
+                  );
+                  if (conflict != null) {
+                    return;
+                  }
                   //save and pop
 
                   if (PresetsStorage().presetExists(

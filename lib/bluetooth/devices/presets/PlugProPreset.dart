@@ -2,7 +2,7 @@
 // This code is licensed under MIT license (see LICENSE.md for details)
 
 import 'package:flutter/material.dart';
-import 'package:mighty_plug_manager/bluetooth/NuxDeviceControl.dart'; 
+import 'package:mighty_plug_manager/bluetooth/NuxDeviceControl.dart';
 import 'package:mighty_plug_manager/bluetooth/devices/NuxDevice.dart';
 import 'package:mighty_plug_manager/bluetooth/devices/communication/plugProCommunication.dart';
 
@@ -30,25 +30,90 @@ class PlugProPreset extends Preset {
   int channel;
   @override
   String channelName;
-  
+
+  @override
+  List<Color> get channelColorsList => PresetConstants.channelColorsPro;
+
   // SAFEGUARD: Added fallback for channel colors list to prevent indexing crashes
   @override
   Color get channelColor {
     if (channel >= 0 && channel < PresetConstants.channelColorsPro.length) {
       return PresetConstants.channelColorsPro[channel];
     }
-    return Colors.blue; 
+    return Colors.blue;
   }
 
   final NoiseGatePro _noiseGate = NoiseGatePro();
 
   @override
   final List<Amplifier> amplifierList = <Amplifier>[];
+  @override
   final List<CabinetPro> cabinetList = <CabinetPro>[];
+
+  late final List<Processor> _wahList = [
+    WahDummyPro(),
+  ];
+
+  late final List<Processor> _compList = [
+    RoseCompPro(),
+    KComp(),
+    StudioComp(),
+  ];
+
+  late final List<Processor> _efxList = [
+    DistortionPlus(),
+    RCBoost(),
+    ACBoost(),
+    DistOne(),
+    TSDrive(),
+    BluesDrive(),
+    MorningDrive(),
+    EatDist(),
+    RedDirt(),
+    Crunch(),
+    MuffFuzz(),
+    Katana(),
+    STSinger(),
+  ];
 
   late final List<Processor> eqList = [
     EQSixBand(),
     EQTenBand(),
+  ];
+
+  late final List<Processor> _modList = [
+    ModCE1(),
+    ModCE2(),
+    STChorusPro(),
+    Vibrato(),
+    Detune(),
+    FlangerPro(),
+    Phase90(),
+    Phase100(),
+    SCFPro(),
+    VibePro(),
+    TremoloPro(),
+    Rotary(),
+    SCH1Pro(),
+    MonoOctave(),
+  ];
+
+  late final List<Processor> _delayList = [
+    AnalogDelay(),
+    DigitalDelay(),
+    ModDelay(),
+    TapeEcho(),
+    PanDelay(),
+    PhiDelayPro(),
+  ];
+
+  late final List<Processor> _reverbList = [
+    RoomReverb(),
+    HallReverb(),
+    SpringReverb(),
+    PlateReverb(),
+    ShimmerReverb(),
+    DampReverbPro(),
   ];
 
   List<NuxFXID> processorAtSlot = [];
@@ -114,8 +179,18 @@ class PlugProPreset extends Preset {
       BUDDA112(), Z212(), SUPERVERB410(), VIBROKING310(),
       AGLDB810(), AMPSV212(), AMPSV410(), AMPSV810(),
       BASSGUY410(), EDEN410(), MKB410(), GHBIRDPro(),
-      GJ15Pro(), MD45Pro(), UserCab()
+      GJ15Pro(), MD45Pro(),
     ]);
+
+    for (int i = 0; i < PlugProCommunication.customIRsCount; i++) {
+      var userCab = UserCab();
+      userCab.setNuxIndex(i + PlugProCommunication.customIRStart + 1);
+      if (i == 0) {
+        userCab.isSeparator = true;
+        userCab.category = "User IRs";
+      }
+      cabinetList.add(userCab);
+    }
 
     for (int i = 0; i < PresetDataIndexPlugPro.defaultEffects.length; i++) {
       processorAtSlot.add(PresetDataIndexPlugPro.defaultEffects[i]);
@@ -168,20 +243,14 @@ class PlugProPreset extends Preset {
     super.setSlotEnabled(index, value, false); // Prevent CC double-fire
   }
 
-  @override
-  List<Processor> getEffectsForSlot(int slot) {
-    var proc = getFXIDFromSlot(slot);
+  List<Processor> _getEffectsListByFXID(NuxFXID proc) {
     switch (proc.value) {
       case PresetDataIndexPlugPro.Head_iWAH:
-        return [WahDummyPro()];
+        return _wahList;
       case PresetDataIndexPlugPro.Head_iCMP:
-        return [RoseCompPro(), KComp(), StudioComp()];
+        return _compList;
       case PresetDataIndexPlugPro.Head_iEFX:
-        return [
-          DistortionPlus(), RCBoost(), ACBoost(), DistOne(),
-          TSDrive(), BluesDrive(), MorningDrive(), EatDist(),
-          RedDirt(), Crunch(), MuffFuzz(), Katana(), STSinger()
-        ];
+        return _efxList;
       case PresetDataIndexPlugPro.Head_iAMP:
         return amplifierList;
       case PresetDataIndexPlugPro.Head_iCAB:
@@ -191,19 +260,28 @@ class PlugProPreset extends Preset {
       case PresetDataIndexPlugPro.Head_iNG:
         return [_noiseGate];
       case PresetDataIndexPlugPro.Head_iMOD:
-        return [
-          ModCE1(), ModCE2(), STChorusPro(), Vibrato(), Detune(),
-          FlangerPro(), Phase90(), Phase100(), SCFPro(),
-          VibePro(), TremoloPro(), Rotary(), SCH1Pro(), MonoOctave()
-        ];
+        return _modList;
       case PresetDataIndexPlugPro.Head_iDLY:
-        return [
-          AnalogDelay(), DigitalDelay(), ModDelay(), TapeEcho(), PanDelay(), PhiDelayPro()
-        ];
+        return _delayList;
       case PresetDataIndexPlugPro.Head_iRVB:
-        return [RoomReverb(), HallReverb(), SpringReverb(), PlateReverb(), ShimmerReverb(), DampReverbPro()];
+        return _reverbList;
     }
     return [];
+  }
+
+  @override
+  List<Processor> getEffectsForSlot(int slot) {
+    var proc = getFXIDFromSlot(slot);
+    return _getEffectsListByFXID(proc);
+  }
+
+  @override
+  int getEffectArrayIndexFromNuxIndex(NuxFXID fxid, int nuxIndex) {
+    final List<Processor> list = _getEffectsListByFXID(fxid);
+    for (int i = 0; i < list.length; i++) {
+      if (list[i].nuxIndex == nuxIndex) return i;
+    }
+    return 0;
   }
 
   @override
@@ -267,7 +345,7 @@ class PlugProPreset extends Preset {
   @override
   void swapProcessorSlots(int from, int to, notifyBT) {
     if (from >= processorAtSlot.length || to >= processorAtSlot.length) return;
-    
+
     var fxFrom = processorAtSlot[from];
 
     if (from < to) {
@@ -326,13 +404,15 @@ class PlugProPreset extends Preset {
     for (int i = 0; i < device.processorList.length; i++) {
       var fxid = getFXIDFromSlot(i);
       if (fxid.value == PresetDataIndexPlugPro.Head_iSR ||
-          fxid.value == PresetDataIndexPlugPro.Head_iWAH) continue;
-      
+          fxid.value == PresetDataIndexPlugPro.Head_iWAH) {
+        continue;
+      }
+
       var effects = getEffectsForSlot(i);
       var selected = getSelectedEffectForSlot(i);
-      
+
       if (selected >= 0 && selected < effects.length) {
-         effects[selected].setupFromNuxPayload(nuxData);
+        effects[selected].setupFromNuxPayload(nuxData);
       }
     }
 

@@ -114,7 +114,6 @@ abstract class BLEController {
   }
 
   void sendData(List<int> data) {
-    var queueLength = dataQueue.length;
     if (data.length > 3 &&
         data[2] == MidiMessageValues.controlChange &&
         dataQueue.isNotEmpty) {
@@ -132,71 +131,91 @@ abstract class BLEController {
     }
 
     dataQueue.addLast(data);
-    if (queueLength == 0) _queueSender();
+    if (!_isQueueSending) _queueSender();
   }
 
   void clearDataQueue() {
     dataQueue.clear();
   }
 
-  VoidCallback? _onQueueEmpty;
+  bool _isQueueSending = false;
+  final List<VoidCallback> _onQueueEmptyCallbacks = <VoidCallback>[];
+
+  void _notifyQueueEmptyCallbacks() {
+    if (_onQueueEmptyCallbacks.isEmpty) return;
+    final List<VoidCallback> pending =
+        List<VoidCallback>.from(_onQueueEmptyCallbacks);
+    _onQueueEmptyCallbacks.clear();
+    for (final VoidCallback cb in pending) {
+      cb.call();
+    }
+  }
 
   void onDataQueueEmpty(VoidCallback onQueueEmpty) {
-    if (dataQueue.isEmpty) {
+    if (dataQueue.isEmpty && !_isQueueSending) {
       onQueueEmpty.call();
     } else {
-      _onQueueEmpty = onQueueEmpty;
+      _onQueueEmptyCallbacks.add(onQueueEmpty);
     }
   }
 
   void dispose();
 
   void _queueSender() async {
-    while (dataQueue.isNotEmpty) {
-      if (connectedDevice == null) {
-        dataQueue.clear();
-        break;
-      }
-      var data = dataQueue.first;
-      try {
-        if (isWriteReady) {
-          bool noResponse = true;
-
-          // PROTECT A2DP AUDIO: 
-          // If the OS spams massive SysEx writes consecutively without response pacing,
-          // it chokes the shared Bluetooth cache and drops music player audio.
-          if ((Platform.isAndroid || Platform.isIOS) &&
-              data.length > 6 &&
-              data[2] == MidiMessageValues.sysExStart &&
-              data[6] == SyxMsg.kSYX_MODULELINK) {
-            noResponse = false;
-            await Future.delayed(const Duration(milliseconds: 100));
-          }
-          
-          await writeToCharacteristic(data, noResponse);
-
-          if (Platform.isAndroid || Platform.isIOS) {
-            // SysEx payload pacing to save the audio stream
-            if (data.length > 20) {
-              await Future.delayed(const Duration(milliseconds: 25));
-            } else {
-              await Future.delayed(const Duration(milliseconds: 8));
-            }
-          }
-        } else {
+    if (_isQueueSending) return;
+    _isQueueSending = true;
+    try {
+      while (dataQueue.isNotEmpty) {
+        if (connectedDevice == null) {
           dataQueue.clear();
           break;
         }
-      } catch (e) {
-        debugPrint("BLE write error: $e");
-      } finally {
-        if (dataQueue.isNotEmpty && identical(dataQueue.first, data)) {
-          dataQueue.removeFirst();
+        var data = dataQueue.first;
+        try {
+          if (isWriteReady) {
+            bool noResponse = true;
+
+            // PROTECT A2DP AUDIO:
+            // If the OS spams massive SysEx writes consecutively without response pacing,
+            // it chokes the shared Bluetooth cache and drops music player audio.
+            if ((Platform.isAndroid || Platform.isIOS) &&
+                data.length > 6 &&
+                data[2] == MidiMessageValues.sysExStart &&
+                data[6] == SyxMsg.kSYX_MODULELINK) {
+              noResponse = false;
+              await Future.delayed(const Duration(milliseconds: 100));
+            }
+
+            await writeToCharacteristic(data, noResponse);
+
+            if (Platform.isAndroid || Platform.isIOS) {
+              // SysEx payload pacing to save the audio stream
+              if (data.length > 20) {
+                await Future.delayed(const Duration(milliseconds: 25));
+              } else {
+                await Future.delayed(const Duration(milliseconds: 8));
+              }
+            }
+          } else {
+            dataQueue.clear();
+            break;
+          }
+        } catch (e) {
+          debugPrint("BLE write error: $e");
+        } finally {
+          if (dataQueue.isNotEmpty && identical(dataQueue.first, data)) {
+            dataQueue.removeFirst();
+          }
         }
       }
+    } finally {
+      _isQueueSending = false;
+      if (dataQueue.isEmpty) {
+        _notifyQueueEmptyCallbacks();
+      } else {
+        _queueSender();
+      }
     }
-    _onQueueEmpty?.call();
-    _onQueueEmpty = null;
   }
 
   @protected

@@ -37,7 +37,7 @@ class UsbMidiController extends MidiController {
       var devs = await MidiCommand().devices;
       if (devs != null) {
         for (var d in devs) {
-          if (d.name == name && d.id == id && d.connected) device = d;
+          if (((id.isNotEmpty && d.id == id) || d.name == name) && d.connected) device = d;
         }
       }
       await Future.delayed(const Duration(milliseconds: 500));
@@ -51,11 +51,12 @@ class UsbMidiController extends MidiController {
   }
 
   void checkForDisconnection() async {
+    final bool wasConnected = device.connected;
     bool found = false;
     var devs = await MidiCommand().devices;
     if (devs != null) {
       for (var d in devs) {
-        if (d.name == name && d.id == id) {
+        if ((id.isNotEmpty && d.id == id) || d.name == name) {
           device = d;
           found = true;
         }
@@ -63,7 +64,9 @@ class UsbMidiController extends MidiController {
     }
     //a shitty hack to work around missing functionality
     if (found == false) device.connected = false;
-    if (!device.connected) onStatus?.call(this, ControllerStatus.Disconnected);
+    if (wasConnected && !device.connected) {
+      onStatus?.call(this, ControllerStatus.Disconnected);
+    }
   }
 
   void onDataReceivedLoopback(List<int> data) {

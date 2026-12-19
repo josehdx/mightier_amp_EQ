@@ -18,6 +18,8 @@ import 'pages/settings.dart';
 import 'popups/alertDialogs.dart';
 import 'theme.dart';
 import 'widgets/VolumeDrawer.dart';
+import 'widgets/syncing_banner.dart';
+import 'widgets/midi_status_banner.dart';
 import 'widgets/app_drawer.dart';
 import 'widgets/bottomBar.dart';
 import 'widgets/common/nestedWillPopScope.dart';
@@ -284,6 +286,8 @@ class MainTabsState extends State<MainTabs> with TickerProviderStateMixin {
                     }),
                     child: const VolumeSlider(),
                   ),
+                const SyncingBanner(),
+                const MidiStatusBanner(),
               ],
             ),
             bottomNavigationBar: layoutMode == LayoutMode.navBar

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:just_audio/just_audio.dart' show ProcessingState;
 
 import '../../platform/simpleSharedPrefs.dart';
+import '../../bluetooth/PresetPreloader.dart';
 import '../automationController.dart';
 import '../models/setlist.dart';
 import '../trackdata/trackData.dart';
@@ -109,6 +111,12 @@ class SetlistPlayerState extends ChangeNotifier {
       automation?.setGain(_gain);
       pitch = _automation?.pitch ?? 1;
       speed = _automation?.speed ?? 1;
+      notifyListeners();
+      try {
+        await PresetPreloader.instance.preloadForTrackAutomation(track.automation);
+      } catch (e) {
+        debugPrint("SetlistPlayerState: preload warning: $e");
+      }
     }
   }
 
@@ -122,13 +130,15 @@ class SetlistPlayerState extends ChangeNotifier {
     await _ensureSetlistLoaded();
     if (setlist == null) return;
     if (_automation == null) await _openTrack(currentTrack);
-    await _automation?.playPause();
-    if (_automation != null) {
-      if (_automation!.player.playerState.playing == false) {
-        state = PlayerState.pause;
-      } else {
-        state = PlayerState.play;
-      }
+    if (_automation == null) return;
+    final bool shouldPlay = state != PlayerState.play ||
+        _automation!.playerState.processingState == ProcessingState.completed;
+    if (shouldPlay) {
+      await _automation!.play();
+      state = PlayerState.play;
+    } else {
+      await _automation!.player.pause();
+      state = PlayerState.pause;
     }
     debugPrint(state.toString());
     notifyListeners();
@@ -158,10 +168,11 @@ class SetlistPlayerState extends ChangeNotifier {
       _automation!.rewind();
       currentPosition = const Duration(milliseconds: 0);
     } else if (currentTrack > 0) {
+      final bool wasPlaying = state == PlayerState.play;
       await closeTrack();
       currentTrack--;
       await _openTrack(currentTrack);
-      if (state == PlayerState.play) await play();
+      if (wasPlaying) await play();
     }
 
     notifyListeners();
@@ -171,16 +182,20 @@ class SetlistPlayerState extends ChangeNotifier {
     await _ensureSetlistLoaded();
     if (setlist == null) return;
     if (currentTrack < setlist!.items.length - 1) {
+      final bool wasPlaying = state == PlayerState.play;
       await closeTrack();
       currentTrack++;
       await _openTrack(currentTrack);
-      if (state == PlayerState.play) await play();
+      if (wasPlaying) await play();
       notifyListeners();
     }
   }
 
-  Future? closeTrack() {
-    return _automation?.dispose();
+  Future closeTrack() async {
+    state = PlayerState.idle;
+    final old = _automation;
+    _automation = null;
+    await old?.dispose();
   }
 
   void onTrackRemoved(String trackUuld) {

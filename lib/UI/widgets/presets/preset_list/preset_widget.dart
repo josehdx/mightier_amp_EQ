@@ -3,6 +3,7 @@ import 'package:mighty_plug_manager/bluetooth/devices/NuxDevice.dart';
 
 import '../../../../audio/trackdata/trackData.dart';
 import '../../../../bluetooth/NuxDeviceControl.dart';
+import '../../../../bluetooth/PresetPreloader.dart';
 import '../../../../platform/presetsStorage.dart';
 import '../../../popups/alertDialogs.dart';
 import '../../../popups/changeCategory.dart';
@@ -36,21 +37,30 @@ class _PresetWidgetState extends State<PresetWidget> {
       item: item,
       hideNotApplicable: hideNonApplicable,
       simplified: widget.simplified,
-      onTap: () {
-        //remove the new marker if exists
-        if (!widget.simplified) {
-          PresetsStorage().clearNewFlag(item);
+      onTap: () async {
+        if (widget.onTap != null) {
+          if (!widget.simplified) {
+            PresetsStorage().clearNewFlag(item);
+          }
+          widget.onTap!(item);
+          if (mounted) setState(() {});
+          return;
         }
 
-        if (widget.onTap != null) {
-          widget.onTap!(item);
-        } else {
-          var dev = widget.device;
-          if (dev.isPresetSupported(item)) {
-            widget.device.presetFromJson(item, null);
+        var dev = widget.device;
+        if (dev.isPresetSupported(item)) {
+          final result =
+              await PresetPreloader.instance.preloadCategoryForPreset(item);
+          if (result == PresetTapResult.blockedWhilePlaying) {
+            _showBlockedSnackBar(
+                "Pause the song to switch preset categories.");
+            return;
+          }
+          if (!widget.simplified) {
+            PresetsStorage().clearNewFlag(item);
           }
         }
-        setState(() {});
+        if (mounted) setState(() {});
       },
       onPopupMenuTap: (action, item) {
         switch (action) {
@@ -141,8 +151,24 @@ class _PresetWidgetState extends State<PresetWidget> {
           options: channelList,
           value: nuxChannel, onConfirm: (changed, newValue) {
         if (changed) {
-          setState(() {
-            PresetsStorage().changeChannel(preset, newValue);
+          final category = PresetsStorage().findCategoryOfPreset(preset);
+          if (category != null) {
+            final conflict = PresetsStorage().findColorConflict(
+              category["name"],
+              newValue,
+              excludeName: preset["name"]?.toString(),
+              excludeUuid: preset["uuid"]?.toString(),
+            );
+            if (conflict != null) {
+              _showBlockedSnackBar(
+                  'Color already used by "${conflict["name"]}" in "${category["name"]}"!');
+              return;
+            }
+          }
+          PresetsStorage().changeChannel(preset, newValue).then((_) {
+            if (mounted) setState(() {});
+          }).catchError((e) {
+            _showBlockedSnackBar(e.toString());
           });
         }
       });
@@ -153,13 +179,27 @@ class _PresetWidgetState extends State<PresetWidget> {
     }
   }
 
+  void _showBlockedSnackBar(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      backgroundColor: Colors.deepOrange,
+      content: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.white, fontSize: 16),
+      ),
+    ));
+  }
+
   void _duplicatePreset(Map<String, dynamic> preset) {
     var category = PresetsStorage().findCategoryOfPreset(preset);
     if (category != null) {
       PresetsStorage()
           .duplicatePreset(category["name"], preset["name"])
           .then((value) {
-        setState(() {});
+        if (mounted) setState(() {});
+      }).catchError((e) {
+        _showBlockedSnackBar(e.toString());
       });
     }
   }
@@ -167,14 +207,21 @@ class _PresetWidgetState extends State<PresetWidget> {
   void _changePresetCategory(Map<String, dynamic> preset) {
     var category = PresetsStorage().findCategoryOfPreset(preset);
     if (category != null) {
+      final int presetChannel =
+          (preset["channel"] is num) ? (preset["channel"] as num).toInt() : 0;
       var categoryDialog = ChangeCategoryDialog(
           category: category["name"],
           name: preset["name"],
+          channel: presetChannel,
           confirmColor: Theme.of(context).hintColor,
           onCategoryChange: (newCategory) {
-            setState(() {
-              PresetsStorage().changePresetCategory(
-                  category["name"], preset["name"], newCategory);
+            PresetsStorage()
+                .changePresetCategory(
+                    category["name"], preset["name"], newCategory)
+                .then((_) {
+              if (mounted) setState(() {});
+            }).catchError((e) {
+              _showBlockedSnackBar(e.toString());
             });
           });
       showDialog(

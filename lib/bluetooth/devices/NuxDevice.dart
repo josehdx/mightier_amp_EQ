@@ -11,6 +11,7 @@ import 'package:mighty_plug_manager/platform/simpleSharedPrefs.dart';
 import 'package:qr_utils/qr_utils.dart';
 import '../../modules/cloud/presetEncoder.dart';
 import '../NuxDeviceControl.dart';
+import '../PresetPreloader.dart';
 import '../bleMidiHandler.dart';
 import "NuxConstants.dart";
 import 'NuxFXID.dart';
@@ -301,6 +302,7 @@ abstract class NuxDevice extends ChangeNotifier {
   }
 
   void _handleChannelChange(int index) {
+    if (PresetPreloader.instance.shouldIgnoreHardwareChannelEcho(index, selectedChannelP)) return;
     var newIndex = index;
     if (!nativeActiveChannelsSupport) {
       int attempts = 0;
@@ -321,6 +323,7 @@ abstract class NuxDevice extends ChangeNotifier {
           notifyBT: true, sendFullPreset: false, notifyUI: true);
     }
     getPreset(selectedChannel).setupPresetFromNuxData();
+    PresetPreloader.instance.onHardwareChannelChanged(selectedChannel);
     //immediately set the amp level
     sendAmpLevel();
   }
@@ -416,8 +419,9 @@ abstract class NuxDevice extends ChangeNotifier {
   }
 
   bool isPresetSupported(dynamic preset) {
-    String productId = preset["product_id"];
-    return presetClass == productId;
+    if (preset is! Map) return false;
+    final dynamic productId = preset["product_id"];
+    return productId is String && presetClass == productId;
   }
 
   Widget getSettingsWidget() {
@@ -475,8 +479,11 @@ abstract class NuxDevice extends ChangeNotifier {
     int fxTypeNuxIndex = effect["fx_type"];
     bool enabled = unselected ? false : effect["enabled"];
     NuxFXID nuxSlotIndex = devicePreset.getFXIDFromSlot(slotIndex);
-    int fxIndex = devicePreset.getEffectArrayIndexFromNuxIndex(
-        nuxSlotIndex, fxTypeNuxIndex);
+    final effectsAtSlot = devicePreset.getEffectsForSlot(slotIndex);
+    if (effectsAtSlot.isEmpty) return;
+    int fxIndex = devicePreset
+        .getEffectArrayIndexFromNuxIndex(nuxSlotIndex, fxTypeNuxIndex)
+        .clamp(0, effectsAtSlot.length - 1);
 
     if (presetVersion != productVersion) {
       devicePreset.setFirmwareVersion(presetVersion);
@@ -495,6 +502,7 @@ abstract class NuxDevice extends ChangeNotifier {
       devicePreset.setFirmwareVersion(productVersion);
     }
 
+    fxIndex = fxIndex.clamp(0, effectsAtSlot.length - 1);
     if (!unselected) {
       devicePreset.setSelectedEffectForSlot(slotIndex, fxIndex, false);
       devicePreset.setSlotEnabled(slotIndex, enabled, false);

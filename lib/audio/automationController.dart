@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:mighty_plug_manager/audio/models/trackAutomation.dart';
 import 'package:mighty_plug_manager/bluetooth/NuxDeviceControl.dart';
+import 'package:mighty_plug_manager/bluetooth/PresetPreloader.dart';
 import 'package:mighty_plug_manager/platform/simpleSharedPrefs.dart';
 import 'models/jamTrack.dart';
 import 'online_sources/sourceResolver.dart';
@@ -208,14 +209,27 @@ class AutomationController {
       case AutomationEventType.preset:
         if (_presetChangeBypass) break;
         debugPrint("Changing preset ${event.name}");
-        var preset = event.getPreset();
-        if (preset != null && preset["product_id"] == device.presetClass) {
-          device.presetFromJson(
-              preset,
-              event.cabinetLevelOverrideEnable
-                  ? event.cabinetLevelOverride
-                  : null,
-              dontChangeChannel: true);
+        var rawPreset = event.getPreset();
+        if (rawPreset is Map) {
+          final Map<String, dynamic> presetMap =
+              Map<String, dynamic>.from(rawPreset);
+          if (presetMap["product_id"] == device.presetClass) {
+            // Switch instantaneously via preloaded hardware color channel slot.
+            // Never inject parameter bursts while a song is playing.
+            final bool switched = PresetPreloader.instance
+                .switchToLoadedPresetIfAvailable(presetMap);
+            if (!switched &&
+                !player.playing &&
+                !PresetPreloader.instance.isAnySongPlaying) {
+              device.presetFromJson(
+                presetMap,
+                event.cabinetLevelOverrideEnable
+                    ? event.cabinetLevelOverride
+                    : null,
+                dontChangeChannel: true,
+              );
+            }
+          }
         }
         break;
       case AutomationEventType.loop:
@@ -237,6 +251,19 @@ class AutomationController {
   }
 
   Future play() async {
+    if (!player.playing && !PresetPreloader.instance.isAnySongPlaying) {
+      try {
+        final bool startingFromBeginning =
+            player.position == Duration.zero ||
+                playerState.processingState == ProcessingState.completed;
+        await PresetPreloader.instance.preloadForTrackAutomation(
+          automation,
+          activateInitial: startingFromBeginning,
+        );
+      } catch (e) {
+        debugPrint("AutomationController: preload warning: $e");
+      }
+    }
     if (playerState.processingState == ProcessingState.completed) {
       await player.seek(const Duration(seconds: 0));
     }

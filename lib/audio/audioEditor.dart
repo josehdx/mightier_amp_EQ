@@ -9,11 +9,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:mighty_plug_manager/UI/theme.dart';
+import 'package:mighty_plug_manager/UI/widgets/syncing_banner.dart';
+import 'package:mighty_plug_manager/UI/widgets/midi_status_banner.dart';
 import 'package:mighty_plug_manager/UI/widgets/common/nestedWillPopScope.dart';
 import 'package:mighty_plug_manager/audio/automationController.dart';
 import 'package:mighty_plug_manager/audio/online_sources/sourceResolver.dart';
 import 'package:mighty_plug_manager/audio/widgets/presetsPanel.dart';
 import 'package:mighty_plug_manager/bluetooth/NuxDeviceControl.dart';
+import 'package:mighty_plug_manager/bluetooth/PresetPreloader.dart';
 import 'package:mighty_plug_manager/bluetooth/devices/NuxDevice.dart';
 import 'package:mighty_plug_manager/platform/simpleSharedPrefs.dart';
 import 'package:page_view_indicators/circle_page_indicator.dart';
@@ -80,6 +83,7 @@ class _AudioEditorState extends State<AudioEditor> {
 
     decodeAudio(widget.track.path);
     automation.setAudioFile(widget.track.path, 4);
+    PresetPreloader.instance.preloadForTrackAutomation(widget.track.automation);
 
     automation.positionStream.listen(playPositionUpdate);
     automation.playerStateStream.listen(playerStateUpdate);
@@ -155,6 +159,7 @@ class _AudioEditorState extends State<AudioEditor> {
   }
 
   void playerStateUpdate(PlayerState state) {
+    PresetPreloader.instance.setEditorAudioPlaying(state.playing);
     //just refresh state so the play button is correct
     setState(() {});
   }
@@ -199,6 +204,9 @@ class _AudioEditorState extends State<AudioEditor> {
     var editor = EventEditor(event: event, noneOption: noneOption);
     editor.buildDialog(context).then((value) {
       setState(() {});
+      if (!automation.playing) {
+        PresetPreloader.instance.preloadForTrackAutomation(widget.track.automation);
+      }
     });
   }
 
@@ -223,10 +231,17 @@ class _AudioEditorState extends State<AudioEditor> {
   }
 
   @override
+  void dispose() {
+    PresetPreloader.instance.setEditorAudioPlaying(false);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return NestedWillPopScope(
       onWillPop: () async {
         pageLeft = true;
+        PresetPreloader.instance.setEditorAudioPlaying(false);
         await automation.dispose();
         //revert back to orientation change
         if (AppThemeConfig.allowRotation) {
@@ -244,7 +259,9 @@ class _AudioEditorState extends State<AudioEditor> {
         appBar: AppBar(
           title: const Text("Song editor"),
         ),
-        body: Column(children: [
+        body: Stack(
+          children: [
+            Column(children: [
           Expanded(
               flex: 3,
               child: Stack(
@@ -274,6 +291,10 @@ class _AudioEditorState extends State<AudioEditor> {
                                     AutomationEventType.preset)
                                 .setPresetUuid(selectedPreset["uuid"]);
                           });
+                          if (!automation.playing) {
+                            PresetPreloader.instance
+                                .preloadForTrackAutomation(widget.track.automation);
+                          }
                           break;
                         case EditorState.duplicateInsert:
                           if (duplicatedEvent == null) break;
@@ -282,6 +303,10 @@ class _AudioEditorState extends State<AudioEditor> {
                             automation.addEventFromOther(duplicatedEvent!,
                                 Duration(milliseconds: sampleToMs(sample)));
                           });
+                          if (!automation.playing) {
+                            PresetPreloader.instance
+                                .preloadForTrackAutomation(widget.track.automation);
+                          }
                           break;
                         case EditorState.insertLoop1:
                           setState(() {
@@ -389,6 +414,10 @@ class _AudioEditorState extends State<AudioEditor> {
                               automation.removeEvent(automation.selectedEvent!);
                             }
                             setState(() {});
+                            if (!automation.playing) {
+                              PresetPreloader.instance
+                                  .preloadForTrackAutomation(widget.track.automation);
+                            }
                           },
                           onEditEvent: editEvent,
                           onDuplicateEvent: duplicateEvent,
@@ -455,6 +484,10 @@ class _AudioEditorState extends State<AudioEditor> {
                   ),
           )
         ]),
+            const SyncingBanner(),
+            const MidiStatusBanner(),
+          ],
+        ),
       ),
     );
   }

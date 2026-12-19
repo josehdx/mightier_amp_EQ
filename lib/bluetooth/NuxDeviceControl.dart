@@ -9,6 +9,7 @@ import 'package:mighty_plug_manager/platform/simpleSharedPrefs.dart';
 import 'package:mighty_plug_manager/utilities/list_extenstions.dart';
 import 'package:undo/undo.dart';
 import 'bleMidiHandler.dart';
+import 'PresetPreloader.dart';
 import 'ble_controllers/BLEController.dart';
 import 'devices/NuxConstants.dart';
 import 'devices/NuxDevice.dart';
@@ -322,6 +323,7 @@ class NuxDeviceControl extends ChangeNotifier {
     device.onDisconnect();
     debugPrint("Device disconnected");
     _connectStatus.add(DeviceConnectionState.disconnected);
+    PresetPreloader.instance.onDisconnected();
   }
 
   void _onDataReceive(List<int> data) {
@@ -420,11 +422,12 @@ class NuxDeviceControl extends ChangeNotifier {
   void sendFullEffectSettings(int slot, bool force) {
     if (!isConnected) return;
     var preset = device.getPreset(device.selectedChannel);
-    Processor effect;
-    int index;
-    effect =
-        preset.getEffectsForSlot(slot)[preset.getSelectedEffectForSlot(slot)];
-    index = effect.nuxIndex;
+    var slotEffects = preset.getEffectsForSlot(slot);
+    if (slotEffects.isEmpty) return;
+    int selectedIdx =
+        preset.getSelectedEffectForSlot(slot).clamp(0, slotEffects.length - 1);
+    Processor effect = slotEffects[selectedIdx];
+    int index = effect.nuxIndex;
     bool switchable = preset.slotSwitchable(slot);
     bool enabled = preset.slotEnabled(slot);
     bool distinctCCodes =
@@ -462,9 +465,11 @@ class NuxDeviceControl extends ChangeNotifier {
     }
   }
 
-  void sendFullPresetSettings() {
+  void sendFullPresetSettings({bool forceAllSlots = false}) {
     if (!isConnected) return;
-    clearDataQueue();
+    if (!forceAllSlots) {
+      clearDataQueue();
+    }
     if (!device.fakeMasterVolume) {
       device.presets[device.selectedChannel].sendVolume();
     }
@@ -472,18 +477,21 @@ class NuxDeviceControl extends ChangeNotifier {
     bool sentCustomSysEx = false;
     for (var i = 0; i < device.processorList.length; i++) {
       var preset = device.getPreset(device.selectedChannel);
-      var effect =
-          preset.getEffectsForSlot(i)[preset.getSelectedEffectForSlot(i)];
+      var slotEffects = preset.getEffectsForSlot(i);
+      if (slotEffects.isEmpty) continue;
+      int selectedIdx =
+          preset.getSelectedEffectForSlot(i).clamp(0, slotEffects.length - 1);
+      var effect = slotEffects[selectedIdx];
       bool isCustomSysEx = effect.parameters.isNotEmpty &&
           effect.parameters.any((p) => p.midiCC < 0);
 
       if (isCustomSysEx) {
         if (!sentCustomSysEx) {
-          sendFullEffectSettings(i, false);
+          sendFullEffectSettings(i, forceAllSlots);
           sentCustomSysEx = true;
         }
       } else {
-        sendFullEffectSettings(i, false);
+        sendFullEffectSettings(i, forceAllSlots);
       }
     }
 

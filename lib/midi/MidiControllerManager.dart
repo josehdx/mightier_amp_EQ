@@ -19,6 +19,23 @@ import 'controllers/MidiController.dart';
 typedef MidiDataOverride = void Function(
     MidiController ctrl, int code, int? sliderValue, String name);
 
+class MidiControllerBannerStatus {
+  final String name;
+  final ControllerType type;
+  final bool connected;
+  final int eventId;
+
+  const MidiControllerBannerStatus({
+    required this.name,
+    required this.type,
+    required this.connected,
+    required this.eventId,
+  });
+
+  String get transportLabel =>
+      type == ControllerType.MidiUsb ? "USB MIDI" : "BLE MIDI";
+}
+
 class MidiControllerManager extends ChangeNotifier {
   static final MidiControllerManager _controller = MidiControllerManager._();
 
@@ -37,6 +54,13 @@ class MidiControllerManager extends ChangeNotifier {
       StreamController<HotkeyControl>.broadcast();
 
   Stream<HotkeyControl> get controllerStream => _midiCommandController.stream;
+
+  final ValueNotifier<MidiControllerBannerStatus?> bannerNotifier =
+      ValueNotifier<MidiControllerBannerStatus?>(null);
+  Timer? _bannerTimer;
+  int _bannerEventId = 0;
+  final Map<String, ControllerStatus> _lastControllerStatuses =
+      <String, ControllerStatus>{};
 
   // File stuff for saving controller assignments
   static const controllersFile = "midicontrollers.json";
@@ -151,6 +175,28 @@ class MidiControllerManager extends ChangeNotifier {
   }
 
   onControllerStatus(MidiController ctrl, ControllerStatus status) {
+    if (ctrl.type == ControllerType.MidiUsb ||
+        ctrl.type == ControllerType.MidiBle) {
+      final String key = ctrl.id.isNotEmpty
+          ? "${ctrl.type.name}:${ctrl.id}"
+          : "${ctrl.type.name}:${ctrl.name}";
+      if (_lastControllerStatuses[key] != status) {
+        _lastControllerStatuses[key] = status;
+        _bannerEventId++;
+        final String displayName =
+            ctrl.name.trim().isNotEmpty ? ctrl.name.trim() : "MIDI Controller";
+        bannerNotifier.value = MidiControllerBannerStatus(
+          name: displayName,
+          type: ctrl.type,
+          connected: status == ControllerStatus.Connected,
+          eventId: _bannerEventId,
+        );
+        _bannerTimer?.cancel();
+        _bannerTimer = Timer(const Duration(milliseconds: 3500), () {
+          bannerNotifier.value = null;
+        });
+      }
+    }
     notifyListeners();
   }
 

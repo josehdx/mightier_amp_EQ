@@ -43,6 +43,7 @@ class BleMidiController extends MidiController {
     _connected = true;
     _characteristicSubscription =
         _bleConnection!.data.listen(_onDataReceivedEvent);
+    onStatus?.call(this, ControllerStatus.Connected);
   }
 
   _onDataReceivedEvent(List<int> data) {
@@ -66,8 +67,11 @@ class BleMidiController extends MidiController {
   }
 
   void _cleanup() {
+    final bool wasConnected = _connected;
     _connected = false;
-    onStatus?.call(this, ControllerStatus.Disconnected);
+    if (wasConnected) {
+      onStatus?.call(this, ControllerStatus.Disconnected);
+    }
     _characteristicSubscription?.cancel();
     _characteristicSubscription = null;
     _deviceStatusSubscription?.cancel();

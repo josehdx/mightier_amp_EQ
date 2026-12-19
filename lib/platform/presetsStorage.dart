@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:mighty_plug_manager/bluetooth/devices/NuxMightyPlugAir.dart';
+import 'package:mighty_plug_manager/bluetooth/PresetPreloader.dart';
 import 'package:path/path.dart' as path;
 import 'package:uuid/uuid.dart';
 
@@ -92,13 +93,16 @@ class PresetsStorage extends ChangeNotifier {
     }
   }
 
-  _savePresets() async {
+  _savePresets({bool invalidateHardwareCache = true}) async {
     _buildCategoryCache();
 
     Map<String, dynamic> file = _createFileOuterObject(presetsData);
 
     String jsonData = json.encode(file);
     await _presetsFile!.writeAsString(jsonData);
+    if (invalidateHardwareCache) {
+      PresetPreloader.instance.invalidateCache();
+    }
     notifyListeners();
   }
 
@@ -186,7 +190,29 @@ class PresetsStorage extends ChangeNotifier {
   Map<String, dynamic>? findCategoryOfPreset(Map<String, dynamic> preset) {
     for (var cat in presetsData) {
       for (var pr in cat["presets"]) {
-        if (pr[uuidKey] == preset[uuidKey]) return cat;
+        if (identical(pr, preset)) return cat;
+      }
+    }
+    final String targetUuid = (preset[uuidKey] ?? "").toString().trim();
+    if (targetUuid.isNotEmpty) {
+      for (var cat in presetsData) {
+        for (var pr in cat["presets"]) {
+          if ((pr[uuidKey] ?? "").toString().trim() == targetUuid) return cat;
+        }
+      }
+    }
+    final String targetName = (preset["name"] ?? "").toString();
+    final dynamic targetChannel = preset["channel"];
+    final dynamic targetProd = preset["product_id"];
+    if (targetName.isNotEmpty) {
+      for (var cat in presetsData) {
+        for (var pr in cat["presets"]) {
+          if (pr["name"] == targetName &&
+              pr["channel"] == targetChannel &&
+              pr["product_id"] == targetProd) {
+            return cat;
+          }
+        }
       }
     }
     return null;
@@ -203,8 +229,47 @@ class PresetsStorage extends ChangeNotifier {
     return category;
   }
 
+  Map<String, dynamic>? findColorConflict(
+    String categoryName,
+    int channel, {
+    String? excludeName,
+    String? excludeUuid,
+  }) {
+    final cat = _findCategory(categoryName);
+    if (cat == null) return null;
+    final dynamic rawPresets = cat["presets"];
+    if (rawPresets is! List) return null;
+    for (final dynamic item in rawPresets) {
+      if (item is! Map) continue;
+      final String pName = (item["name"] ?? "").toString();
+      final String pUuid = (item[uuidKey] ?? "").toString();
+      if (excludeUuid != null &&
+          excludeUuid.isNotEmpty &&
+          pUuid == excludeUuid) {
+        continue;
+      }
+      if (excludeName != null &&
+          excludeName.isNotEmpty &&
+          pName == excludeName) {
+        continue;
+      }
+      final int pChannel =
+          (item["channel"] is num) ? (item["channel"] as num).toInt() : 0;
+      if (pChannel == channel) {
+        return Map<String, dynamic>.from(item);
+      }
+    }
+    return null;
+  }
+
   String savePreset(
       Map<String, dynamic> preset, String name, String categoryName) {
+    final int presetChannel =
+        (preset["channel"] is num) ? (preset["channel"] as num).toInt() : 0;
+    if (findColorConflict(categoryName, presetChannel, excludeName: name) !=
+        null) {
+      return "";
+    }
     preset["name"] = name;
     String uuid;
     bool newPreset = false;
@@ -263,6 +328,14 @@ class PresetsStorage extends ChangeNotifier {
 
           String? lName = _findFreeName(name, category);
           if (lName != null) {
+            final int cloneChannel = (clone["channel"] is num)
+                ? (clone["channel"] as num).toInt()
+                : 0;
+            if (findColorConflict(category, cloneChannel, excludeName: lName) !=
+                null) {
+              return Future.error(
+                  "Cannot duplicate: each preset in a category must use a unique color.");
+            }
             clone["name"] = lName;
             cat["presets"].insert(i + 1, clone);
             return _savePresets();
@@ -276,14 +349,14 @@ class PresetsStorage extends ChangeNotifier {
   Future renamePreset(Map<String, dynamic> preset, String newName) {
     preset["name"] = newName;
     _presetUpdated(preset);
-    return _savePresets();
+    return _savePresets(invalidateHardwareCache: false);
   }
 
   void reorderCategories(int oldListIndex, int newListIndex) {
     var movedList = presetsData.removeAt(oldListIndex);
     presetsData.insert(newListIndex, movedList);
     _categoryReordered(oldListIndex, newListIndex);
-    _savePresets();
+    _savePresets(invalidateHardwareCache: false);
   }
 
   bool reorderPresets(
@@ -291,10 +364,22 @@ class PresetsStorage extends ChangeNotifier {
     var preset = presetsData[oldListIndex]["presets"][oldItemIndex];
     var newCatName = presetsData[newListIndex];
 
-    //if preset with the same name exists, avoid reordering
-    if (oldListIndex != newListIndex &&
-        findPresetInCategory(preset["name"], newCatName) != null) {
-      return false;
+    //if preset with the same name or same color exists, avoid reordering
+    if (oldListIndex != newListIndex) {
+      if (findPresetInCategory(preset["name"], newCatName) != null) {
+        return false;
+      }
+      final int ch =
+          (preset["channel"] is num) ? (preset["channel"] as num).toInt() : 0;
+      if (findColorConflict(
+            newCatName["name"],
+            ch,
+            excludeName: preset["name"]?.toString(),
+            excludeUuid: preset[uuidKey]?.toString(),
+          ) !=
+          null) {
+        return false;
+      }
     }
 
     var movedItem = presetsData[oldListIndex]["presets"].removeAt(oldItemIndex);
@@ -307,11 +392,24 @@ class PresetsStorage extends ChangeNotifier {
   clearNewFlag(Map<String, dynamic> preset) {
     if (preset.containsKey("new")) {
       preset.remove("new");
-      _savePresets();
+      _savePresets(invalidateHardwareCache: false);
     }
   }
 
   Future changeChannel(Map<String, dynamic> preset, int channel) {
+    final cat = findCategoryOfPreset(preset);
+    if (cat != null) {
+      final conflict = findColorConflict(
+        cat["name"],
+        channel,
+        excludeName: preset["name"]?.toString(),
+        excludeUuid: preset[uuidKey]?.toString(),
+      );
+      if (conflict != null) {
+        return Future.error(
+            'Color already used by "${conflict["name"]}" in "${cat["name"]}".');
+      }
+    }
     preset["channel"] = channel;
     return _savePresets();
   }
@@ -323,6 +421,20 @@ class PresetsStorage extends ChangeNotifier {
     if (cat1 != null && cat2 != null) {
       var p = findPresetInCategory(name, cat1);
       if (p != null) {
+        if (category != newCategory) {
+          final int ch =
+              (p["channel"] is num) ? (p["channel"] as num).toInt() : 0;
+          final conflict = findColorConflict(
+            newCategory,
+            ch,
+            excludeName: name,
+            excludeUuid: p[uuidKey]?.toString(),
+          );
+          if (conflict != null) {
+            return Future.error(
+                'Color already used by "${conflict["name"]}" in "$newCategory".');
+          }
+        }
         (cat1["presets"] as List).remove(p);
         (cat2["presets"] as List).add(p);
         return _savePresets();
@@ -360,7 +472,7 @@ class PresetsStorage extends ChangeNotifier {
 
     if (cat != null) {
       cat["name"] = newName;
-      return _savePresets();
+      return _savePresets(invalidateHardwareCache: false);
     }
 
     return Future.error("Category not found");
@@ -456,12 +568,21 @@ class PresetsStorage extends ChangeNotifier {
       name0 = _findFreeName(name, category);
     }
 
+    if (name0 == null) return false;
+    final int importChannel = (presetData["channel"] is num)
+        ? (presetData["channel"] as num).toInt()
+        : 0;
+    if (findColorConflict(category, importChannel, excludeName: name0) !=
+        null) {
+      return false;
+    }
+
     //highlight that the preset is new
     presetData["new"] = true;
 
     //save preset
-    if (name0 != null) savePreset(presetData, name0, category);
-    return true;
+    final String savedUuid = savePreset(presetData, name0, category);
+    return savedUuid.isNotEmpty;
   }
 
   dynamic _getAdjacentPreset(int catIndex, int pIndex,

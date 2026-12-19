@@ -4,13 +4,14 @@
 
 - **Repository:** `mightier_amp_EQ`
 - **Detected Stack:** `Flutter / Dart` (`flutter`)
-- **Tracked/Text Files Scanned:** `583` files (4317.4 KB excluding build/cache/binary/secrets)
-- **Top File Types:** `.dart` (278), `(no ext)` (57), `.xml` (29), `.md` (26), `.h` (21), `.gradle` (19), `.yaml` (15), `.java` (15)
+- **Tracked/Text Files Scanned:** `589` files (4424.1 KB excluding build/cache/binary/secrets)
+- **Top File Types:** `.dart` (281), `(no ext)` (58), `.xml` (29), `.md` (26), `.h` (21), `.gradle` (19), `.yaml` (15), `.java` (15)
 
 ## Git Status, Recent Commits & Redacted Env
 ```
 
 -- git log -n 8 --oneline --
+6f14ea1 sync
 e7d4770 sync
 29ed68e sync
 f79f3ee sync
@@ -18,7 +19,6 @@ f79f3ee sync
 cabc80f gradle update
 daaa6fa update
 f3ece56 1st commit
-9575692 stock_app_fixes_v1.1
 ```
 
 ## Project File Tree (Filtered)
@@ -41,7 +41,9 @@ f3ece56 1st commit
   android/.gitignore                                                262 bytes
   android/build.gradle                                              470 bytes
   android/gradle.properties                                         367 bytes
-  android/local.properties                                           91 bytes
+  android/gradlew                                                  4971 bytes
+  android/gradlew.bat                                              2404 bytes
+  android/local.properties                                          167 bytes
   android/settings.gradle                                           848 bytes
   android/settings_aar.gradle                                        15 bytes
   android/app/build.gradle                                         2593 bytes
@@ -57,6 +59,7 @@ f3ece56 1st commit
   android/app/src/main/res/values/strings.xml                       110 bytes
   android/app/src/main/res/values/styles.xml                       1022 bytes
   android/app/src/profile/AndroidManifest.xml                       331 bytes
+  android/gradle/wrapper/gradle-wrapper.jar                       53636 bytes
   android/gradle/wrapper/gradle-wrapper.properties                  231 bytes
   fastlane/metadata/android/en-US/full_description.txt              619 bytes
   fastlane/metadata/android/en-US/short_description.txt              59 bytes
@@ -97,7 +100,7 @@ f3ece56 1st commit
   lib/directory_list.html                                         21245 bytes
   lib/generate_html.sh                                              669 bytes
   lib/main.dart                                                    2457 bytes
-  lib/UI/mainTabs.dart                                            11253 bytes
+  lib/UI/mainTabs.dart                                            11414 bytes
   lib/UI/mightierIcons.dart                                        2209 bytes
   lib/UI/theme.dart                                                6275 bytes
   lib/UI/utils.dart                                                 607 bytes
@@ -132,11 +135,11 @@ f3ece56 1st commit
   lib/UI/pages/drum_editor/tap_buttons.dart                        3487 bytes
   lib/UI/pages/drum_editor/tempoTrainerSheet.dart                  7061 bytes
   lib/UI/popups/alertDialogs.dart                                  7032 bytes
-  lib/UI/popups/changeCategory.dart                                4215 bytes
+  lib/UI/popups/changeCategory.dart                                4826 bytes
   lib/UI/popups/exportQRCode.dart                                  4722 bytes
   lib/UI/popups/hotkeyInput.dart                                   6660 bytes
   lib/UI/popups/midiControlInfo.dart                               1599 bytes
-  lib/UI/popups/savePreset.dart                                    6728 bytes
+  lib/UI/popups/savePreset.dart                                    7761 bytes
   lib/UI/popups/selectPreset.dart                                  1386 bytes
   lib/UI/popups/selectTrack.dart                                   1853 bytes
   lib/UI/toneshare/cloud_authentication.dart                        902 bytes
@@ -155,10 +158,12 @@ f3ece56 1st commit
   lib/UI/widgets/deviceList.dart                                   1377 bytes
   lib/UI/widgets/fabMenu.dart                                      5313 bytes
   lib/UI/widgets/hold_to_repeat.dart                               1298 bytes
+  lib/UI/widgets/midi_status_banner.dart                           3340 bytes
   lib/UI/widgets/rounded_icon_button.dart                          1081 bytes
   lib/UI/widgets/scrollParent.dart                                 1120 bytes
   lib/UI/widgets/scrollPicker.dart                                 5191 bytes
   lib/UI/widgets/search_field.dart                                  900 bytes
+  lib/UI/widgets/syncing_banner.dart                               3646 bytes
   lib/UI/widgets/thickRangeSlider.dart                             8931 bytes
   lib/UI/widgets/thickSlider.dart                                  9359 bytes
   lib/UI/widgets/verticalThickSlider.dart                          8221 bytes
@@ -179,12 +184,12 @@ f3ece56 1st commit
   lib/UI/widgets/presets/effectEditors/SlidersEditor.dart          8363 bytes
   lib/UI/widgets/presets/preset_list/presetEffectPreview.dart      2973 bytes
   lib/UI/widgets/presets/preset_list/presetItem.dart               6136 bytes
-  lib/UI/widgets/presets/preset_list/presetList.dart              19672 bytes
+  lib/UI/widgets/presets/preset_list/presetList.dart              19806 bytes
   lib/UI/widgets/presets/preset_list/presetListMethods.dart        2584 bytes
-  lib/UI/widgets/presets/preset_list/preset_widget.dart            6015 bytes
+  lib/UI/widgets/presets/preset_list/preset_widget.dart            7801 bytes
   lib/UI/widgets/presets/preset_list/presets_popup_menus.dart      3414 bytes
-  lib/audio/audioEditor.dart                                      15479 bytes
-  lib/audio/automationController.dart                             12093 bytes
+  lib/audio/audioEditor.dart                                      16946 bytes
+  lib/audio/automationController.dart                             13239 bytes
   lib/audio/setlistPage.dart                                      11884 bytes
   lib/audio/setlistsPage.dart                                      8869 bytes
   lib/audio/tracksPage.dart                                       18099 bytes
@@ -198,7 +203,7 @@ f3ece56 1st commit
   lib/audio/online_sources/onlineSource.dart                        322 bytes
   lib/audio/online_sources/onlineTrack.dart                         346 bytes
   lib/audio/online_sources/sourceResolver.dart                     1190 bytes
-  lib/audio/setlist_player/setlistPlayerState.dart                 6563 bytes
+  lib/audio/setlist_player/setlistPlayerState.dart                 7177 bytes
   lib/audio/trackdata/trackData.dart                               7584 bytes
   lib/audio/widgets/eventEditor.dart                               5829 bytes
   lib/audio/widgets/jamtracksView.dart                             1057 bytes
@@ -213,9 +218,10 @@ f3ece56 1st commit
   lib/audio/widgets/media_library/media_browse.dart                4728 bytes
   lib/audio/widgets/online_source/online_source.dart               2207 bytes
   lib/audio/widgets/online_source/search_screen.dart               8097 bytes
-  lib/bluetooth/NuxDeviceControl.dart                             17259 bytes
+  lib/bluetooth/NuxDeviceControl.dart                             17680 bytes
+  lib/bluetooth/PresetPreloader.dart                              25558 bytes
   lib/bluetooth/bleMidiHandler.dart                                6040 bytes
-  lib/bluetooth/ble_controllers/BLEController.dart                 5731 bytes
+  lib/bluetooth/ble_controllers/BLEController.dart                 6341 bytes
   lib/bluetooth/ble_controllers/DummyBLEController.dart            1037 bytes
   lib/bluetooth/ble_controllers/FlutterBluePluginController.dart     9147 bytes
   lib/bluetooth/ble_controllers/FlutterBluePlusController.dart    11606 bytes
@@ -225,7 +231,7 @@ f3ece56 1st commit
   lib/bluetooth/ble_controllers/WebBleController.dart              5703 bytes
   lib/bluetooth/ble_controllers/WinBleController.dart              9204 bytes
   lib/bluetooth/devices/NuxConstants.dart                         20242 bytes
-  lib/bluetooth/devices/NuxDevice.dart                            24994 bytes
+  lib/bluetooth/devices/NuxDevice.dart                            25477 bytes
   lib/bluetooth/devices/NuxFXID.dart                               3193 bytes
   lib/bluetooth/devices/NuxMighty2040BT.dart                       4434 bytes
   lib/bluetooth/devices/NuxMighty8BT.dart                          3371 bytes
@@ -267,16 +273,10 @@ f3ece56 1st commit
   lib/bluetooth/devices/effects/mighty_nam/DaisyWah.dart           1914 bytes
   lib/bluetooth/devices/effects/mighty_nam/ExtraFX.dart            6690 bytes
   lib/bluetooth/devices/effects/mighty_nam/NamAmp.dart             3268 bytes
-  lib/bluetooth/devices/effects/mighty_nam/Pitch.dart              2060 bytes
-  lib/bluetooth/devices/effects/plug_air/Amps.dart                27050 bytes
-  lib/bluetooth/devices/effects/plug_air/Ampsv2.dart              28227 bytes
-  lib/bluetooth/devices/effects/plug_air/Cabinet.dart              5170 bytes
-  lib/bluetooth/devices/effects/plug_air/Delay.dart                8290 bytes
-  lib/bluetooth/devices/effects/plug_air/EFX.dart                 14823 bytes
-  ... (333 additional files omitted from tree)
+  ... (339 additional files omitted from tree)
 ```
 
-## Source & Config Snapshot (15/238 files, mode=sliced)
+## Source & Config Snapshot (15/241 files, mode=sliced)
 ### `pubspec.yaml` (5054 bytes, 157 lines)
 ```yaml
     1: name: mighty_plug_manager
@@ -907,7 +907,7 @@ f3ece56 1st commit
 
 ### `THIRD_PARTY_NOTICES.md` (563278 bytes — skipped, exceeds `--max-kb` limit)
 
-### `lib/UI/mainTabs.dart` (11253 bytes, 345 lines)
+### `lib/UI/mainTabs.dart` (11414 bytes, 349 lines)
 ```dart
     1: import 'dart:async';
     2: 
@@ -929,167 +929,167 @@ f3ece56 1st commit
    18: import 'popups/alertDialogs.dart';
    19: import 'theme.dart';
    20: import 'widgets/VolumeDrawer.dart';
-   21: import 'widgets/app_drawer.dart';
-   22: import 'widgets/bottomBar.dart';
-   23: import 'widgets/common/nestedWillPopScope.dart';
-   24: import 'widgets/presets/preset_list/presetList.dart';
-   25: 
-   26: class MainTabs extends StatefulWidget {
-   27:   final MidiControllerManager midiMan = MidiControllerManager();
-   28: 
-   29:   MainTabs({Key? key}) : super(key: key);
+   21: import 'widgets/syncing_banner.dart';
+   22: import 'widgets/midi_status_banner.dart';
+   23: import 'widgets/app_drawer.dart';
+   24: import 'widgets/bottomBar.dart';
+   25: import 'widgets/common/nestedWillPopScope.dart';
+   26: import 'widgets/presets/preset_list/presetList.dart';
+   27: 
+   28: class MainTabs extends StatefulWidget {
+   29:   final MidiControllerManager midiMan = MidiControllerManager();
    30: 
-   31:   @override
-   32:   State<MainTabs> createState() => MainTabsState();
-   33: }
-   34: 
-   35: class MainTabsState extends State<MainTabs> with TickerProviderStateMixin {
-   36:   int _currentIndex = 0;
-   37:   late BuildContext dialogContext;
-   38:   late TabController controller;
-   39:   late TabVisibilityController _visibilityController;
-   40:   late final List<Widget> _tabs;
-   41: 
-   42:   bool isBottomDrawerOpen = false;
+   31:   MainTabs({Key? key}) : super(key: key);
+   32: 
+   33:   @override
+   34:   State<MainTabs> createState() => MainTabsState();
+   35: }
+   36: 
+   37: class MainTabsState extends State<MainTabs> with TickerProviderStateMixin {
+   38:   int _currentIndex = 0;
+   39:   late BuildContext dialogContext;
+   40:   late TabController controller;
+   41:   late TabVisibilityController _visibilityController;
+   42:   late final List<Widget> _tabs;
    43: 
-   44:   bool connectionFailed = false;
-   45:   late Timer _timeout;
-   46:   StateSetter? dialogSetState;
-   47: 
-   48:   @override
-   49:   void initState() {
-   50:     if (!AppThemeConfig.allowRotation) {
-   51:       SystemChrome.setPreferredOrientations(
-   52:           [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
-   53:     } else {
-   54:       SystemChrome.setPreferredOrientations([
-   55:         DeviceOrientation.portraitUp,
-   56:         DeviceOrientation.portraitDown,
-   57:         DeviceOrientation.landscapeLeft,
-   58:         DeviceOrientation.landscapeRight
-   59:       ]);
-   60:     }
-   61: 
-   62:     super.initState();
+   44:   bool isBottomDrawerOpen = false;
+   45: 
+   46:   bool connectionFailed = false;
+   47:   late Timer _timeout;
+   48:   StateSetter? dialogSetState;
+   49: 
+   50:   @override
+   51:   void initState() {
+   52:     if (!AppThemeConfig.allowRotation) {
+   53:       SystemChrome.setPreferredOrientations(
+   54:           [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+   55:     } else {
+   56:       SystemChrome.setPreferredOrientations([
+   57:         DeviceOrientation.portraitUp,
+   58:         DeviceOrientation.portraitDown,
+   59:         DeviceOrientation.landscapeLeft,
+   60:         DeviceOrientation.landscapeRight
+   61:       ]);
+   62:     }
    63: 
-   64:     _visibilityController = TabVisibilityController(5);
+   64:     super.initState();
    65: 
-   66:     //add 5 pages widgets
-   67:     _tabs = [
-   68:       const PresetEditor(),
-   69:       PresetList(
-   70:           visibilityEventHandler: _visibilityController.getEventHandler(1)),
-   71:       const DrumsPage(),
-   72:       const JamTracks(),
-   73:       const Settings(),
-   74:     ];
-   75: 
-   76:     controller =
-   77:         TabController(initialIndex: 0, length: _tabs.length, vsync: this);
-   78: 
-   79:     NuxDeviceControl.instance().connectStatus.listen(connectionStateListener);
-   80:     NuxDeviceControl.instance().addListener(onDeviceChanged);
-   81: 
-   82:     BLEMidiHandler.instance().initBle(bleErrorHandler);
-   83:   }
-   84: 
-   85:   void bleErrorHandler(BleError error, dynamic data) {
-   86:     {
-   87:       switch (error) {
-   88:         case BleError.unavailable:
-   89:           if (!PlatformUtils.isIOS) {
-   90:             AlertDialogs.showInfoDialog(context,
-   91:                 title: "Warning!",
-   92:                 description: "Your device does not support bluetooth!",
-   93:                 confirmButton: "OK");
-   94:           }
-   95:           break;
-   96:         case BleError.permissionDenied:
-   97:           AlertDialogs.showLocationPrompt(context, false, null);
-   98:           break;
-   99:         case BleError.locationServiceOff:
-  100:           AlertDialogs.showInfoDialog(context,
-  101:               title: "Location service is disabled!",
-  102:               description:
-  103:                   "Please, enable location service. It is required for Bluetooth connection to work.",
-  104:               confirmButton: "OK");
-  105:           break;
-  106:         case BleError.scanPermissionDenied:
-  107:           AlertDialogs.showInfoDialog(context,
-  108:               title: "Bluetooth permissions required!",
-  109:               description:
-  110:                   "Please, grant bluetooth scan and connect permissions. They are required for Mightier Amp to work.",
-  111:               confirmButton: "OK");
-  112:           break;
-  113:       }
-  114:     }
-  115:   }
-  116: 
-  117:   @override
-  ... (165 middle lines omitted in --sliced mode) ...
-  283:                       isBottomDrawerOpen = val;
-  284:                     }),
-  285:                     child: const VolumeSlider(),
-  286:                   ),
-  287:               ],
-  288:             ),
-  289:             bottomNavigationBar: layoutMode == LayoutMode.navBar
-  290:                 ? GestureDetector(
-  291:                     onVerticalDragUpdate: _onBottomBarSwipe,
-  292:                     child: BottomBar(
-  293:                       index: _currentIndex,
-  294:                       onTap: _onSwitchPageIndex,
-  295:                     ),
-  296:                   )
-  297:                 : null,
-  298:           ),
-  299:         ),
-  300:       ),
-  301:     );
-  302:   }
-  303: 
-  304:   void _onBottomBarSwipe(DragUpdateDetails details) {
-  305:     if (details.delta.dy < 0) {
-  306:       setState(() {
-  307:         isBottomDrawerOpen = true;
-  308:       });
-  309:     } else {
+   66:     _visibilityController = TabVisibilityController(5);
+   67: 
+   68:     //add 5 pages widgets
+   69:     _tabs = [
+   70:       const PresetEditor(),
+   71:       PresetList(
+   72:           visibilityEventHandler: _visibilityController.getEventHandler(1)),
+   73:       const DrumsPage(),
+   74:       const JamTracks(),
+   75:       const Settings(),
+   76:     ];
+   77: 
+   78:     controller =
+   79:         TabController(initialIndex: 0, length: _tabs.length, vsync: this);
+   80: 
+   81:     NuxDeviceControl.instance().connectStatus.listen(connectionStateListener);
+   82:     NuxDeviceControl.instance().addListener(onDeviceChanged);
+   83: 
+   84:     BLEMidiHandler.instance().initBle(bleErrorHandler);
+   85:   }
+   86: 
+   87:   void bleErrorHandler(BleError error, dynamic data) {
+   88:     {
+   89:       switch (error) {
+   90:         case BleError.unavailable:
+   91:           if (!PlatformUtils.isIOS) {
+   92:             AlertDialogs.showInfoDialog(context,
+   93:                 title: "Warning!",
+   94:                 description: "Your device does not support bluetooth!",
+   95:                 confirmButton: "OK");
+   96:           }
+   97:           break;
+   98:         case BleError.permissionDenied:
+   99:           AlertDialogs.showLocationPrompt(context, false, null);
+  100:           break;
+  101:         case BleError.locationServiceOff:
+  102:           AlertDialogs.showInfoDialog(context,
+  103:               title: "Location service is disabled!",
+  104:               description:
+  105:                   "Please, enable location service. It is required for Bluetooth connection to work.",
+  106:               confirmButton: "OK");
+  107:           break;
+  108:         case BleError.scanPermissionDenied:
+  109:           AlertDialogs.showInfoDialog(context,
+  110:               title: "Bluetooth permissions required!",
+  111:               description:
+  112:                   "Please, grant bluetooth scan and connect permissions. They are required for Mightier Amp to work.",
+  113:               confirmButton: "OK");
+  114:           break;
+  115:       }
+  116:     }
+  117:   }
+  ... (169 middle lines omitted in --sliced mode) ...
+  287:                     child: const VolumeSlider(),
+  288:                   ),
+  289:                 const SyncingBanner(),
+  290:                 const MidiStatusBanner(),
+  291:               ],
+  292:             ),
+  293:             bottomNavigationBar: layoutMode == LayoutMode.navBar
+  294:                 ? GestureDetector(
+  295:                     onVerticalDragUpdate: _onBottomBarSwipe,
+  296:                     child: BottomBar(
+  297:                       index: _currentIndex,
+  298:                       onTap: _onSwitchPageIndex,
+  299:                     ),
+  300:                   )
+  301:                 : null,
+  302:           ),
+  303:         ),
+  304:       ),
+  305:     );
+  306:   }
+  307: 
+  308:   void _onBottomBarSwipe(DragUpdateDetails details) {
+  309:     if (details.delta.dy < 0) {
   310:       setState(() {
-  311:         isBottomDrawerOpen = false;
+  311:         isBottomDrawerOpen = true;
   312:       });
-  313:     }
-  314:   }
-  315: 
-  316:   void _onSwitchPageIndex(int index) {
-  317:     setState(() {
-  318:       _visibilityController.onTabChanged(_currentIndex, index);
-  319:       _currentIndex = index;
-  320:       controller.animateTo(_currentIndex);
-  321:     });
-  322:   }
-  323: }
-  324: 
-  325: class TabVisibilityEventHandler {
-  326:   void Function()? onTabSelected;
-  327:   void Function()? onTabDeselected;
-  328: }
-  329: 
-  330: class TabVisibilityController {
-  331:   late List<TabVisibilityEventHandler> eventHandlers;
-  332:   TabVisibilityController(int tabAmount) {
-  333:     eventHandlers =
-  334:         List.generate(tabAmount, (index) => TabVisibilityEventHandler());
-  335:   }
-  336: 
-  337:   TabVisibilityEventHandler getEventHandler(int tab) {
-  338:     return eventHandlers[tab];
+  313:     } else {
+  314:       setState(() {
+  315:         isBottomDrawerOpen = false;
+  316:       });
+  317:     }
+  318:   }
+  319: 
+  320:   void _onSwitchPageIndex(int index) {
+  321:     setState(() {
+  322:       _visibilityController.onTabChanged(_currentIndex, index);
+  323:       _currentIndex = index;
+  324:       controller.animateTo(_currentIndex);
+  325:     });
+  326:   }
+  327: }
+  328: 
+  329: class TabVisibilityEventHandler {
+  330:   void Function()? onTabSelected;
+  331:   void Function()? onTabDeselected;
+  332: }
+  333: 
+  334: class TabVisibilityController {
+  335:   late List<TabVisibilityEventHandler> eventHandlers;
+  336:   TabVisibilityController(int tabAmount) {
+  337:     eventHandlers =
+  338:         List.generate(tabAmount, (index) => TabVisibilityEventHandler());
   339:   }
   340: 
-  341:   void onTabChanged(int oldTab, int newTab) {
-  342:     eventHandlers[oldTab].onTabDeselected?.call();
-  343:     eventHandlers[newTab].onTabSelected?.call();
-  344:   }
-  345: }
+  341:   TabVisibilityEventHandler getEventHandler(int tab) {
+  342:     return eventHandlers[tab];
+  343:   }
+  344: 
+  345:   void onTabChanged(int oldTab, int newTab) {
+  346:     eventHandlers[oldTab].onTabDeselected?.call();
+  347:     eventHandlers[newTab].onTabSelected?.call();
+  348:   }
+  349: }
 ```
 
 ### `lib/UI/mightierIcons.dart` (2209 bytes, 54 lines)

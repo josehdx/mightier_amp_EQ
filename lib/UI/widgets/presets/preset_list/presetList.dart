@@ -516,7 +516,7 @@ class _PresetListState extends State<PresetList>
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           backgroundColor: Colors.deepOrange,
           content: Text(
-            "Destination category contains preset with the same name!",
+            "Destination category already has a preset with the same name or color!",
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.white, fontSize: 20),
           )));
@@ -614,10 +614,11 @@ class _PresetListState extends State<PresetList>
   void _onFileRead(String value) {
     PresetsStorage().presetsFromJson(value).then((value) {
       setState(() {});
-      String label =
-          value == 1 ? "Imported 1 preset" : "Imported $value presets";
+      String label = value == 0
+          ? "No presets imported (duplicate name or color in category)"
+          : (value == 1 ? "Imported 1 preset" : "Imported $value presets");
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          backgroundColor: Colors.green,
+          backgroundColor: value == 0 ? Colors.deepOrange : Colors.green,
           content: Text(
             label,
             textAlign: TextAlign.center,

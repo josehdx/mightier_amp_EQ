@@ -28,6 +28,7 @@ class SettingsKeys {
   static const String tempoTrainerChangeUnits = "trainerChangeUnits";
   static const String trackGain = "jamTracksGain";
   static const String midiHotkeys = "midiHotkeysData";
+  static const String keepManualPresetOnResume = "keepManualPresetOnResume";
 }
 
 class SharedPrefs {

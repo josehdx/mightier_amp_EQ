@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../audio/models/trackAutomation.dart';
 import '../audio/setlist_player/setlistPlayerState.dart';
 import '../platform/presetsStorage.dart';
+import '../platform/simpleSharedPrefs.dart';
 import 'NuxDeviceControl.dart';
 import 'bleMidiHandler.dart';
 import 'devices/NuxDevice.dart';
@@ -54,6 +55,33 @@ class PresetPreloader {
 
   bool get isSyncing => statusNotifier.value.isSyncing;
   String get activeCategoryName => _activeCategoryName;
+
+  int _manualSelectionEpoch = 0;
+  int get manualSelectionEpoch => _manualSelectionEpoch;
+
+  late final ValueNotifier<bool> keepManualPresetOnResumeNotifier =
+      ValueNotifier<bool>(
+    SharedPrefs().getInt(SettingsKeys.keepManualPresetOnResume, 1) != 0,
+  );
+
+  bool get keepManualPresetOnResume =>
+      SharedPrefs().getInt(SettingsKeys.keepManualPresetOnResume, 1) != 0;
+
+  void setKeepManualPresetOnResume(bool value) {
+    SharedPrefs().setInt(
+      SettingsKeys.keepManualPresetOnResume,
+      value ? 1 : 0,
+    );
+    keepManualPresetOnResumeNotifier.value = value;
+    _log("keepManualPresetOnResume=$value");
+  }
+
+  void recordManualPresetSelection([String reason = ""]) {
+    _manualSelectionEpoch++;
+    if (reason.isNotEmpty) {
+      _log("manualSelectionEpoch=$_manualSelectionEpoch ($reason)");
+    }
+  }
 
   void _log(String msg) {
     // Uses print() so entries appear in both adb logcat and in-app Debug Console
@@ -209,6 +237,9 @@ class PresetPreloader {
     ctrl.presetName = (staged["name"] ?? "").toString();
     ctrl.presetCategory = _findCategoryNameForPreset(staged);
     ctrl.presetUUID = (staged["uuid"] ?? "").toString();
+    if (!isAnySongPlaying) {
+      recordManualPresetSelection("hw/midi slot $slot");
+    }
     ctrl.forceNotifyListeners();
   }
 
@@ -399,6 +430,7 @@ class PresetPreloader {
 
     if (!ctrl.isConnected) {
       dev.presetFromJson(selectedPreset, null);
+      recordManualPresetSelection("offline tap '${selectedPreset['name']}'");
       return PresetTapResult.switched;
     }
 
@@ -409,6 +441,8 @@ class PresetPreloader {
         tappedCategory == _activeCategoryName &&
         loadedSlot != null) {
       if (switchToLoadedPresetIfAvailable(selectedPreset)) {
+        recordManualPresetSelection(
+            "fast-switch '${selectedPreset['name']}' in '$tappedCategory'");
         _log("fast-switch -> slot $loadedSlot (zero BLE injection)");
         return PresetTapResult.switched;
       }
@@ -424,6 +458,8 @@ class PresetPreloader {
       fromSongAutomation: false,
       activateOnNoOp: true,
     );
+    recordManualPresetSelection(
+        "category tap '${selectedPreset['name']}' in '$tappedCategory'");
     return didSync ? PresetTapResult.synced : PresetTapResult.switched;
   }
 

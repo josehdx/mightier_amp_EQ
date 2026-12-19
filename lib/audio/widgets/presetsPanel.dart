@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mighty_plug_manager/UI/popups/selectPreset.dart';
 import 'package:mighty_plug_manager/audio/models/trackAutomation.dart';
 import '../automationController.dart';
+import '../../bluetooth/PresetPreloader.dart';
 
 class PresetsPanel extends StatelessWidget {
   final AutomationController automation;
@@ -92,6 +93,25 @@ class PresetsPanel extends StatelessWidget {
             child: const Text("Edit Initial Parameters"),
             onPressed: () {
               onEditEvent(automation.initialEvent, true);
+            },
+          ),
+          const SizedBox(height: 4),
+          ValueListenableBuilder<bool>(
+            valueListenable:
+                PresetPreloader.instance.keepManualPresetOnResumeNotifier,
+            builder: (context, keepManual, _) {
+              return SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: const Text("Keep manual preset on pause/resume"),
+                subtitle: const Text(
+                  "Keep preset selected while paused instead of reverting to initial parameters",
+                ),
+                value: keepManual,
+                onChanged: (val) {
+                  PresetPreloader.instance.setKeepManualPresetOnResume(val);
+                },
+              );
             },
           ),
         ],

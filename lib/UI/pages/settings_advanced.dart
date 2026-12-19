@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../bluetooth/NuxDeviceControl.dart';
+import '../../bluetooth/PresetPreloader.dart';
 import '../../platform/platformUtils.dart';
 import '../../platform/simpleSharedPrefs.dart';
 import 'calibration.dart';
@@ -58,6 +59,25 @@ class _AdvancedSettingsState extends State<AdvancedSettings> {
                   setState(() {});
                   NuxDeviceControl().forceNotifyListeners();
                 }),
+            ValueListenableBuilder<bool>(
+              valueListenable:
+                  PresetPreloader.instance.keepManualPresetOnResumeNotifier,
+              builder: (context, keepManual, _) {
+                return CheckboxListTile(
+                  title: const Text("Keep manual preset on pause/resume"),
+                  subtitle: const Text(
+                    "When paused by the user, keep presets selected from other categories on resume instead of reverting to song presets",
+                  ),
+                  value: keepManual,
+                  onChanged: (value) {
+                    if (value != null) {
+                      PresetPreloader.instance
+                          .setKeepManualPresetOnResume(value);
+                    }
+                  },
+                );
+              },
+            ),
           ],
         ));
   }

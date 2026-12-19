@@ -46,6 +46,18 @@ class AutomationController {
   bool _forceLoopDisable = false;
 
   bool _presetChangeBypass = false;
+  bool _userPaused = false;
+  bool _manualPresetOverrideActive = false;
+  bool _seekedWhilePaused = false;
+  int _pausedAtSelectionEpoch = 0;
+
+  bool get hasManualPresetOverride => _manualPresetOverrideActive;
+
+  void clearManualPauseOverride() {
+    _userPaused = false;
+    _manualPresetOverrideActive = false;
+    _seekedWhilePaused = false;
+  }
 
   ABRepeatState _abRepeatState = ABRepeatState.off;
   ABRepeatState get abRepeatState => _abRepeatState;
@@ -214,6 +226,13 @@ class AutomationController {
           final Map<String, dynamic> presetMap =
               Map<String, dynamic>.from(rawPreset);
           if (presetMap["product_id"] == device.presetClass) {
+            if (_manualPresetOverrideActive &&
+                !PresetPreloader.instance
+                    .isPresetAllowedWhilePlaying(presetMap)) {
+              debugPrint(
+                  "AutomationController: skipping '${event.name}' due to manual pause-resume category override");
+              break;
+            }
             // Switch instantaneously via preloaded hardware color channel slot.
             // Never inject parameter bursts while a song is playing.
             final bool switched = PresetPreloader.instance
@@ -250,25 +269,74 @@ class AutomationController {
     //_eventController.add(event);
   }
 
+  Future pause({bool userInitiated = true}) async {
+    if (userInitiated) {
+      _userPaused = true;
+      _seekedWhilePaused = false;
+      _pausedAtSelectionEpoch = PresetPreloader.instance.manualSelectionEpoch;
+    }
+    await player.pause();
+  }
+
   Future play() async {
-    if (!player.playing && !PresetPreloader.instance.isAnySongPlaying) {
+    final preloader = PresetPreloader.instance;
+    final bool isCompleted =
+        playerState.processingState == ProcessingState.completed;
+    if (isCompleted) {
+      clearManualPauseOverride();
+    }
+
+    final bool allowPauseOverride = preloader.keepManualPresetOnResume;
+    if (!allowPauseOverride) {
+      _manualPresetOverrideActive = false;
+    }
+
+    final bool selectedDuringThisPause = _userPaused &&
+        preloader.manualSelectionEpoch != _pausedAtSelectionEpoch;
+    if (allowPauseOverride && selectedDuringThisPause) {
+      _manualPresetOverrideActive = true;
+    }
+
+    final bool resumingFromUserPause = _userPaused && !isCompleted;
+    final bool keepCurrentPresetOnResume = resumingFromUserPause &&
+        allowPauseOverride &&
+        (_manualPresetOverrideActive || !_seekedWhilePaused);
+
+    if (!player.playing && !preloader.isAnySongPlaying) {
       try {
-        final bool startingFromBeginning =
-            player.position == Duration.zero ||
-                playerState.processingState == ProcessingState.completed;
-        await PresetPreloader.instance.preloadForTrackAutomation(
-          automation,
-          activateInitial: startingFromBeginning,
-        );
+        if (resumingFromUserPause &&
+            allowPauseOverride &&
+            _manualPresetOverrideActive) {
+          debugPrint(
+              "AutomationController: keeping manually selected preset/category on pause-resume");
+        } else {
+          final bool shouldActivateInitial = !resumingFromUserPause ||
+              !allowPauseOverride ||
+              player.position == Duration.zero;
+          await preloader.preloadForTrackAutomation(
+            automation,
+            activateInitial: shouldActivateInitial,
+          );
+        }
       } catch (e) {
         debugPrint("AutomationController: preload warning: $e");
       }
     }
-    if (playerState.processingState == ProcessingState.completed) {
+
+    _userPaused = false;
+    _seekedWhilePaused = false;
+
+    if (isCompleted) {
       await player.seek(const Duration(seconds: 0));
     }
+
     player.play();
-    seek(player.position);
+
+    if (keepCurrentPresetOnResume) {
+      _syncNextEventIndex(executeCurrentPreset: false);
+    } else {
+      seek(player.position);
+    }
   }
 
   Future playPause() async {
@@ -276,11 +344,12 @@ class AutomationController {
         playerState.processingState == ProcessingState.completed) {
       await play();
     } else {
-      await player.pause();
+      await pause(userInitiated: true);
     }
   }
 
   Future stop() async {
+    clearManualPauseOverride();
     if (playerState.playing) {
       await player.stop();
     }
@@ -296,9 +365,41 @@ class AutomationController {
     player.setPitch(lPitch);
   }
 
-  void rewind() {
+  Future<void> rewind() async {
+    final bool hadOverride = _manualPresetOverrideActive;
     _currentLoop = 0;
+    clearManualPauseOverride();
+
+    if (hadOverride && NuxDeviceControl.instance().isConnected) {
+      final bool wasPlaying = player.playing;
+      if (wasPlaying) {
+        await player.pause();
+      }
+      await player.seek(const Duration(seconds: 0));
+      if (!PresetPreloader.instance.isAnySongPlaying) {
+        try {
+          await PresetPreloader.instance.preloadForTrackAutomation(
+            automation,
+            activateInitial: true,
+          );
+        } catch (e) {
+          debugPrint("AutomationController: rewind preload warning: $e");
+        }
+      }
+      if (wasPlaying) {
+        player.play();
+        _syncNextEventIndex(executeCurrentPreset: true);
+      }
+      return;
+    }
+
     seek(const Duration(seconds: 0));
+    if (!player.playing && !PresetPreloader.instance.isAnySongPlaying) {
+      PresetPreloader.instance.preloadForTrackAutomation(
+        automation,
+        activateInitial: true,
+      );
+    }
   }
 
   void forceLoopDisable() {
@@ -306,6 +407,9 @@ class AutomationController {
   }
 
   void seek(Duration position) {
+    if (!player.playing && _userPaused) {
+      _seekedWhilePaused = true;
+    }
     player.seek(position);
     _updateActiveEvent();
 
@@ -326,6 +430,10 @@ class AutomationController {
   }
 
   void _updateActiveEvent() {
+    _syncNextEventIndex(executeCurrentPreset: true);
+  }
+
+  void _syncNextEventIndex({required bool executeCurrentPreset}) {
     if (!player.playing) return;
     var position = player.position;
     _nextEvent = automation.events.length;
@@ -340,6 +448,7 @@ class AutomationController {
     }
 
     if (kDebugMode) print("next event $_nextEvent");
+    if (!executeCurrentPreset) return;
 
     //find previous preset event
     int prevEvent = -1;

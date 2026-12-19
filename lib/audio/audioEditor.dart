@@ -205,6 +205,7 @@ class _AudioEditorState extends State<AudioEditor> {
     editor.buildDialog(context).then((value) {
       setState(() {});
       if (!automation.playing) {
+        automation.clearManualPauseOverride();
         PresetPreloader.instance.preloadForTrackAutomation(widget.track.automation);
       }
     });
@@ -292,6 +293,7 @@ class _AudioEditorState extends State<AudioEditor> {
                                 .setPresetUuid(selectedPreset["uuid"]);
                           });
                           if (!automation.playing) {
+                            automation.clearManualPauseOverride();
                             PresetPreloader.instance
                                 .preloadForTrackAutomation(widget.track.automation);
                           }
@@ -304,6 +306,7 @@ class _AudioEditorState extends State<AudioEditor> {
                                 Duration(milliseconds: sampleToMs(sample)));
                           });
                           if (!automation.playing) {
+                            automation.clearManualPauseOverride();
                             PresetPreloader.instance
                                 .preloadForTrackAutomation(widget.track.automation);
                           }
@@ -344,11 +347,17 @@ class _AudioEditorState extends State<AudioEditor> {
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               MaterialButton(
-                onPressed: () {
-                  automation.rewind();
-                  setState(() {
-                    currentSample = 0;
-                  });
+                onPressed: () async {
+                  if (automation.hasManualPresetOverride &&
+                      automation.playing) {
+                    PresetPreloader.instance.setEditorAudioPlaying(false);
+                  }
+                  await automation.rewind();
+                  if (mounted) {
+                    setState(() {
+                      currentSample = 0;
+                    });
+                  }
                 },
                 height: 70,
                 child: Icon(
@@ -415,6 +424,7 @@ class _AudioEditorState extends State<AudioEditor> {
                             }
                             setState(() {});
                             if (!automation.playing) {
+                              automation.clearManualPauseOverride();
                               PresetPreloader.instance
                                   .preloadForTrackAutomation(widget.track.automation);
                             }

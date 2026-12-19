@@ -4,13 +4,14 @@
 
 - **Repository:** `mightier_amp_EQ`
 - **Detected Stack:** `Flutter / Dart` (`flutter`)
-- **Tracked/Text Files Scanned:** `589` files (4456.2 KB excluding build/cache/binary/secrets)
+- **Tracked/Text Files Scanned:** `589` files (4463.3 KB excluding build/cache/binary/secrets)
 - **Top File Types:** `.dart` (281), `(no ext)` (58), `.xml` (29), `.md` (26), `.h` (21), `.gradle` (19), `.yaml` (15), `.java` (15)
 
 ## Git Status, Recent Commits & Redacted Env
 ```
 
 -- git log -n 8 --oneline --
+837025b sync
 3451885 sync
 6f14ea1 sync
 e7d4770 sync
@@ -18,7 +19,6 @@ e7d4770 sync
 f79f3ee sync
 9a63374 sync
 cabc80f gradle update
-daaa6fa update
 ```
 
 ## Project File Tree (Filtered)
@@ -115,7 +115,7 @@ daaa6fa update
   lib/UI/pages/mighty_patches_importer.dart                        7891 bytes
   lib/UI/pages/presetEditor.dart                                   8840 bytes
   lib/UI/pages/settings.dart                                      14461 bytes
-  lib/UI/pages/settings_advanced.dart                              2307 bytes
+  lib/UI/pages/settings_advanced.dart                              3191 bytes
   lib/UI/pages/tunerPage.dart                                      9093 bytes
   lib/UI/pages/device_specific_settings/LiteMk2Settings.dart       2583 bytes
   lib/UI/pages/device_specific_settings/PlugAirSettings.dart       3721 bytes
@@ -188,8 +188,8 @@ daaa6fa update
   lib/UI/widgets/presets/preset_list/presetListMethods.dart        2584 bytes
   lib/UI/widgets/presets/preset_list/preset_widget.dart            7801 bytes
   lib/UI/widgets/presets/preset_list/presets_popup_menus.dart      3414 bytes
-  lib/audio/audioEditor.dart                                      16946 bytes
-  lib/audio/automationController.dart                             13239 bytes
+  lib/audio/audioEditor.dart                                      17466 bytes
+  lib/audio/automationController.dart                             16621 bytes
   lib/audio/setlistPage.dart                                      11884 bytes
   lib/audio/setlistsPage.dart                                      8869 bytes
   lib/audio/tracksPage.dart                                       18099 bytes
@@ -203,13 +203,13 @@ daaa6fa update
   lib/audio/online_sources/onlineSource.dart                        322 bytes
   lib/audio/online_sources/onlineTrack.dart                         346 bytes
   lib/audio/online_sources/sourceResolver.dart                     1190 bytes
-  lib/audio/setlist_player/setlistPlayerState.dart                 7177 bytes
+  lib/audio/setlist_player/setlistPlayerState.dart                 7496 bytes
   lib/audio/trackdata/trackData.dart                               7584 bytes
   lib/audio/widgets/eventEditor.dart                               5829 bytes
   lib/audio/widgets/jamtracksView.dart                             1057 bytes
   lib/audio/widgets/loopPanel.dart                                 2593 bytes
   lib/audio/widgets/painted_waveform.dart                         10482 bytes
-  lib/audio/widgets/presetsPanel.dart                              3275 bytes
+  lib/audio/widgets/presetsPanel.dart                              4105 bytes
   lib/audio/widgets/setlistPlayer.dart                            14609 bytes
   lib/audio/widgets/speedPanel.dart                                3978 bytes
   lib/audio/widgets/waveform_painter.dart                          4411 bytes
@@ -219,7 +219,7 @@ daaa6fa update
   lib/audio/widgets/online_source/online_source.dart               2207 bytes
   lib/audio/widgets/online_source/search_screen.dart               8097 bytes
   lib/bluetooth/NuxDeviceControl.dart                             19370 bytes
-  lib/bluetooth/PresetPreloader.dart                              26923 bytes
+  lib/bluetooth/PresetPreloader.dart                              28186 bytes
   lib/bluetooth/bleMidiHandler.dart                                6849 bytes
   lib/bluetooth/ble_controllers/BLEController.dart                 6464 bytes
   lib/bluetooth/ble_controllers/DummyBLEController.dart            1037 bytes

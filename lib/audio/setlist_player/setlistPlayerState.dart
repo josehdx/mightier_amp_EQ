@@ -137,8 +137,8 @@ class SetlistPlayerState extends ChangeNotifier {
       await _automation!.play();
       state = PlayerState.play;
     } else {
-      await _automation!.player.pause();
       state = PlayerState.pause;
+      await _automation!.pause(userInitiated: true);
     }
     debugPrint(state.toString());
     notifyListeners();
@@ -165,8 +165,16 @@ class SetlistPlayerState extends ChangeNotifier {
     if (_automation == null) return;
 
     if (currentTrack == 0 || _automation!.player.position.inSeconds > 3) {
-      _automation!.rewind();
-      currentPosition = const Duration(milliseconds: 0);
+      final bool wasPlaying = state == PlayerState.play;
+      if (wasPlaying && _automation!.hasManualPresetOverride) {
+        state = PlayerState.pause;
+        await _automation!.rewind();
+        currentPosition = const Duration(milliseconds: 0);
+        await play();
+      } else {
+        await _automation!.rewind();
+        currentPosition = const Duration(milliseconds: 0);
+      }
     } else if (currentTrack > 0) {
       final bool wasPlaying = state == PlayerState.play;
       await closeTrack();
